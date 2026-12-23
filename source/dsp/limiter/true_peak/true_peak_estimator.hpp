@@ -89,12 +89,12 @@ namespace zldsp::limiter {
                     peak = processPass8(d, history.data() + i, peak);
                 } else if constexpr (kPairsPerPass == 4) {
                     peak = processPass4<0>(d, history.data() + i, peak);
-                    peak = processPass4<4>(d, history.data() + i, peak);
+                    peak = processPass4<1>(d, history.data() + i, peak);
                 } else {
                     peak = processPass2<0>(d, history.data() + i, peak);
+                    peak = processPass2<1>(d, history.data() + i, peak);
                     peak = processPass2<2>(d, history.data() + i, peak);
-                    peak = processPass2<4>(d, history.data() + i, peak);
-                    peak = processPass2<6>(d, history.data() + i, peak);
+                    peak = processPass2<3>(d, history.data() + i, peak);
                 }
                 hn::StoreU(peak, d, output + i);
             }
@@ -148,6 +148,39 @@ namespace zldsp::limiter {
 #endif
         static_assert(kNumPairs % kPairsPerPass == 0);
 
+        using TapCoefficients = std::array<FloatType, 2 * kPairsPerPass>;
+        using PassCoefficients = std::array<TapCoefficients, kHalfTaps>;
+
+        alignas(64) inline static constexpr auto kPassCoefficients = [] {
+            std::array<PassCoefficients, kNumPairs / kPairsPerPass> result{};
+            for (size_t pair = 0; pair < kNumPairs; ++pair) {
+                auto& pass = result[pair / kPairsPerPass];
+                const auto column = 2 * (pair % kPairsPerPass);
+                for (size_t tap = 0; tap < kHalfTaps; ++tap) {
+                    pass[tap][column] = kPairedCoefficients[pair].even[tap];
+                    pass[tap][column + 1] = kPairedCoefficients[pair].odd[tap];
+                }
+            }
+            return result;
+        }();
+
+        template <size_t Pair, typename D, typename Vec>
+        HWY_INLINE static void accumulatePair(const D d, const TapCoefficients& row, const Vec sum,
+                                              const Vec difference, Vec& even, Vec& odd) {
+            static_assert(Pair < kPairsPerPass);
+            constexpr size_t column = 2 * Pair;
+#if HWY_TARGET_IS_NEON
+            constexpr size_t lanes = hn::MaxLanes(D{});
+            constexpr size_t lane = column % lanes;
+            const auto packed = hn::LoadDup128(d, row.data() + (column - lane));
+            even = hn::MulAdd(sum, hn::Broadcast<lane>(packed), even);
+            odd = hn::MulAdd(difference, hn::Broadcast<lane + 1>(packed), odd);
+#else
+            even = hn::MulAdd(sum, hn::Set(d, row[column]), even);
+            odd = hn::MulAdd(difference, hn::Set(d, row[column + 1]), odd);
+#endif
+        }
+
         template <typename D, typename Vec>
         HWY_INLINE static Vec processPass8(const D d, const FloatType* HWY_RESTRICT history, Vec peak) {
             auto e0 = hn::Zero(d), o0 = hn::Zero(d);
@@ -165,22 +198,15 @@ namespace zldsp::limiter {
                 const auto sum = hn::Add(left, right);
                 const auto difference = hn::Sub(left, right);
 
-                e0 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[0].even[tap]), e0);
-                o0 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[0].odd[tap]), o0);
-                e1 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[1].even[tap]), e1);
-                o1 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[1].odd[tap]), o1);
-                e2 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[2].even[tap]), e2);
-                o2 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[2].odd[tap]), o2);
-                e3 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[3].even[tap]), e3);
-                o3 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[3].odd[tap]), o3);
-                e4 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[4].even[tap]), e4);
-                o4 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[4].odd[tap]), o4);
-                e5 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[5].even[tap]), e5);
-                o5 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[5].odd[tap]), o5);
-                e6 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[6].even[tap]), e6);
-                o6 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[6].odd[tap]), o6);
-                e7 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[7].even[tap]), e7);
-                o7 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[7].odd[tap]), o7);
+                const auto& row = kPassCoefficients[0][tap];
+                accumulatePair<0>(d, row, sum, difference, e0, o0);
+                accumulatePair<1>(d, row, sum, difference, e1, o1);
+                accumulatePair<2>(d, row, sum, difference, e2, o2);
+                accumulatePair<3>(d, row, sum, difference, e3, o3);
+                accumulatePair<4>(d, row, sum, difference, e4, o4);
+                accumulatePair<5>(d, row, sum, difference, e5, o5);
+                accumulatePair<6>(d, row, sum, difference, e6, o6);
+                accumulatePair<7>(d, row, sum, difference, e7, o7);
             }
 
             const auto p01 = hn::Max(hn::Add(hn::Abs(e0), hn::Abs(o0)),
@@ -195,7 +221,7 @@ namespace zldsp::limiter {
             return hn::Max(peak, hn::Max(hn::Max(p01, p23), hn::Max(p45, p67)));
         }
 
-        template <size_t BasePair, typename D, typename Vec>
+        template <size_t Pass, typename D, typename Vec>
         HWY_INLINE static Vec processPass4(const D d, const FloatType* HWY_RESTRICT history, Vec peak) {
             auto e0 = hn::Zero(d), o0 = hn::Zero(d);
             auto e1 = hn::Zero(d), o1 = hn::Zero(d);
@@ -208,14 +234,11 @@ namespace zldsp::limiter {
                 const auto sum = hn::Add(left, right);
                 const auto difference = hn::Sub(left, right);
 
-                e0 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[BasePair + 0].even[tap]), e0);
-                o0 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[BasePair + 0].odd[tap]), o0);
-                e1 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[BasePair + 1].even[tap]), e1);
-                o1 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[BasePair + 1].odd[tap]), o1);
-                e2 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[BasePair + 2].even[tap]), e2);
-                o2 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[BasePair + 2].odd[tap]), o2);
-                e3 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[BasePair + 3].even[tap]), e3);
-                o3 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[BasePair + 3].odd[tap]), o3);
+                const auto& row = kPassCoefficients[Pass][tap];
+                accumulatePair<0>(d, row, sum, difference, e0, o0);
+                accumulatePair<1>(d, row, sum, difference, e1, o1);
+                accumulatePair<2>(d, row, sum, difference, e2, o2);
+                accumulatePair<3>(d, row, sum, difference, e3, o3);
             }
 
             const auto p01 = hn::Max(hn::Add(hn::Abs(e0), hn::Abs(o0)),
@@ -226,7 +249,7 @@ namespace zldsp::limiter {
             return hn::Max(peak, hn::Max(p01, p23));
         }
 
-        template <size_t BasePair, typename D, typename Vec>
+        template <size_t Pass, typename D, typename Vec>
         HWY_INLINE static Vec processPass2(const D d, const FloatType* HWY_RESTRICT history, Vec peak) {
             auto e0 = hn::Zero(d), o0 = hn::Zero(d);
             auto e1 = hn::Zero(d), o1 = hn::Zero(d);
@@ -237,10 +260,9 @@ namespace zldsp::limiter {
                 const auto sum = hn::Add(left, right);
                 const auto difference = hn::Sub(left, right);
 
-                e0 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[BasePair + 0].even[tap]), e0);
-                o0 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[BasePair + 0].odd[tap]), o0);
-                e1 = hn::MulAdd(sum, hn::Set(d, kPairedCoefficients[BasePair + 1].even[tap]), e1);
-                o1 = hn::MulAdd(difference, hn::Set(d, kPairedCoefficients[BasePair + 1].odd[tap]), o1);
+                const auto& row = kPassCoefficients[Pass][tap];
+                accumulatePair<0>(d, row, sum, difference, e0, o0);
+                accumulatePair<1>(d, row, sum, difference, e1, o1);
             }
 
             const auto p01 = hn::Max(hn::Add(hn::Abs(e0), hn::Abs(o0)),
