@@ -29,6 +29,9 @@ namespace zldsp::limiter {
         namespace hn = hwy::HWY_NAMESPACE;
 
         template <typename FloatType>
+        inline constexpr FloatType kLogMinimum = static_cast<FloatType>(1e-12);
+
+        template <typename FloatType>
         HWY_INLINE void maximumInPlace(FloatType* HWY_RESTRICT output, const FloatType* HWY_RESTRICT input,
                                        const size_t num_samples) {
             static constexpr hn::ScalableTag<FloatType> d;
@@ -78,9 +81,8 @@ namespace zldsp::limiter {
                                       const FloatType ceiling_db) {
             static constexpr hn::ScalableTag<FloatType> d;
             static constexpr size_t lanes = hn::MaxLanes(d);
-            static constexpr auto kLogMinimum = static_cast<FloatType>(1e-12);
             static constexpr auto kLogMultiplier = static_cast<FloatType>(8.6858896380650365530);
-            const auto log_minimum = hn::Set(d, kLogMinimum);
+            const auto log_minimum = hn::Set(d, kLogMinimum<FloatType>);
             const auto log_multiplier = hn::Set(d, kLogMultiplier);
             const auto ceiling = hn::Set(d, ceiling_db);
             const auto zero = hn::Zero(d);
@@ -96,7 +98,7 @@ namespace zldsp::limiter {
             }
             auto max_demand = hn::ReduceMax(d, max_demand_vec);
             for (; i < num_samples; ++i) {
-                const auto peak_db = kLogMultiplier * std::log(std::max(peaks[i], kLogMinimum));
+                const auto peak_db = kLogMultiplier * std::log(std::max(peaks[i], kLogMinimum<FloatType>));
                 peaks[i] = std::max(FloatType(0), peak_db - ceiling_db);
                 max_demand = std::max(max_demand, peaks[i]);
             }
@@ -189,6 +191,20 @@ namespace zldsp::limiter {
 
         [[nodiscard]] bool isIdle() const noexcept {
             return !needs_prime_ && !lookahead_envelope_.hasDemand() && release_.getCurrent() <= kUnityAttenuationDb;
+        }
+
+        [[nodiscard]] bool canSkipReconstruction(std::span<const FloatType* const> buffer, const size_t num_samples,
+                                                 const FloatType ceiling_linear) const {
+            if (mode_ != StageMode::kTruePeak || !isIdle() ||
+                ceiling_linear <= true_peak_detail::kLogMinimum<FloatType>) {
+                return false;
+            }
+            for (size_t channel = 0; channel < buffer.size(); ++channel) {
+                if (!estimator_.isBelowCeiling(channel, buffer[channel], num_samples, ceiling_linear)) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         bool process(std::span<FloatType*> buffer, const size_t num_samples) {
@@ -463,6 +479,7 @@ namespace zldsp::limiter {
 
         void setCeilingDecibels(const FloatType ceiling_db) {
             ceiling_db_ = ceiling_db;
+            ceiling_linear_ = chore::decibelsToGain(ceiling_db);
             first_.setCeilingDecibels(ceiling_db, ceiling_db);
             second_.setCeilingDecibels(ceiling_db, ceiling_db);
             third_.setCeilingDecibels(ceiling_db, ceiling_db);
@@ -472,7 +489,12 @@ namespace zldsp::limiter {
             if (buffer.empty() || num_samples == 0) {
                 return;
             }
-            const bool first_reducing = first_.process(buffer, num_samples);
+            bool first_reducing = false;
+            if (first_.canSkipReconstruction(buffer, num_samples, ceiling_linear_)) {
+                first_.processPassThrough(buffer, num_samples);
+            } else {
+                first_reducing = first_.process(buffer, num_samples);
+            }
             if (!first_reducing && second_.isIdle()) {
                 second_.processPassThrough(buffer, num_samples);
                 if (third_.isIdle()) {
@@ -496,6 +518,7 @@ namespace zldsp::limiter {
 
     private:
         FloatType ceiling_db_{FloatType(-1)};
+        FloatType ceiling_linear_{chore::decibelsToGain(ceiling_db_)};
         bool enabled_{true};
         bool oversampling_enabled_{true};
         TruePeakCorrectionStage<FloatType> first_{};

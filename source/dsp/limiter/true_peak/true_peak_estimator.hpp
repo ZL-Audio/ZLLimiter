@@ -72,6 +72,37 @@ namespace zldsp::limiter {
             }
         }
 
+        [[nodiscard]] bool isBelowCeiling(const size_t channel, const FloatType* input,
+                                          const size_t num_samples, const FloatType ceiling) const {
+            if (num_samples == 0) {
+                return true;
+            }
+            const auto* history = histories_[channel].data();
+            const auto history_peak = maxMagnitude(history, kHistorySamples);
+            const auto input_peak = maxMagnitude(input, num_samples);
+            if (!(history_peak < ceiling && input_peak < ceiling)) {
+                return false;
+            }
+            const auto peak = std::max(history_peak, input_peak);
+            if (kMagnitudeFactor * peak < ceiling) {
+                return true;
+            }
+            const auto base = kPeakFactor * peak;
+            if (base >= ceiling) {
+                return false;
+            }
+
+            auto curvature = std::max(maxCurvature(history, kHistorySamples), maxCurvature(input, num_samples));
+            // include the second differences across the block boundary
+            const auto last = history[kHistorySamples - 1];
+            const auto step = last - input[0];
+            curvature = std::max(curvature, std::abs((history[kHistorySamples - 2] - last) - step));
+            if (num_samples > 1) {
+                curvature = std::max(curvature, std::abs(step - (input[0] - input[1])));
+            }
+            return base + kCurvatureFactor * curvature < ceiling;
+        }
+
         void processBlock(const size_t channel, const FloatType* HWY_RESTRICT input,
                           FloatType* HWY_RESTRICT output, const size_t num_samples) {
             if (num_samples == 0) {
@@ -107,7 +138,7 @@ namespace zldsp::limiter {
     private:
         static constexpr size_t kNumPairs = kNumPhases / 2;
         static constexpr size_t kHalfTaps = kTapsPerPhase / 2;
-        static_assert(kNumPhases % 4 == 0 && kTapsPerPhase % 2 == 0);
+        static_assert(kNumPhases % 4 == 0 && kTapsPerPhase >= 4 && kTapsPerPhase % 2 == 0);
         static_assert([] {
             for (size_t phase = 0; phase < kNumPairs; ++phase) {
                 for (size_t tap = 0; tap < kTapsPerPhase; ++tap) {
@@ -138,6 +169,86 @@ namespace zldsp::limiter {
             }
             return result;
         }();
+
+        static constexpr FloatType kMagnitudeFactor{FloatType(2.81)};
+        static constexpr FloatType kPeakFactor{FloatType(1.001)};
+        static constexpr FloatType kCurvatureFactor{FloatType(0.55)};
+
+        // each pair represents one phase and its reversal, which have the same bounds
+        static_assert([] {
+            constexpr auto abs = [](const double x) { return x < 0.0 ? -x : x; };
+            constexpr size_t centre = kHalfTaps - 1;
+            constexpr double margin = 1.0005;
+            for (const auto& pair : kPairedCoefficients) {
+                std::array<double, kTapsPerPhase> taps{};
+                for (size_t i = 0; i < kHalfTaps; ++i) {
+                    const auto even = static_cast<double>(pair.even[i]);
+                    const auto odd = static_cast<double>(pair.odd[i]);
+                    taps[i] = even + odd;
+                    taps[kHistorySamples - i] = even - odd;
+                }
+
+                // match the FIR response to a constant and a ramp with the two centre taps
+                double magnitude = 0.0, sum = 0.0, right = 0.0;
+                for (size_t i = 0; i < kTapsPerPhase; ++i) {
+                    magnitude += abs(taps[i]);
+                    sum += taps[i];
+                    right += (static_cast<double>(i) - static_cast<double>(centre)) * taps[i];
+                }
+                const auto left = sum - right;
+                taps[centre] -= left;
+                taps[centre + 1] -= right;
+
+                // two cumulative sums give the residual coefficients for the second differences
+                double first = 0.0, second = 0.0, curvature = 0.0;
+                for (const auto tap : taps) {
+                    first += tap;
+                    second += first;
+                    curvature += abs(second);
+                }
+                if (!(magnitude * margin < kMagnitudeFactor && (abs(left) + abs(right)) * margin < kPeakFactor &&
+                      curvature * margin < kCurvatureFactor)) {
+                    return false;
+                }
+            }
+            return true;
+        }(), "True peak bounds must cover every phase with room for rounding");
+
+        static FloatType maxMagnitude(const FloatType* input, const size_t num_samples) {
+            static constexpr hn::ScalableTag<FloatType> d;
+            static constexpr hn::RebindToUnsigned<decltype(d)> du;
+            static constexpr size_t lanes = hn::MaxLanes(d);
+            // unsigned magnitude bits order NaNs above infinity so the bound fails on any invalid sample
+            auto maximum = hn::Zero(du);
+            size_t i = 0;
+            for (; i + lanes <= num_samples; i += lanes) {
+                maximum = hn::Max(maximum, hn::BitCast(du, hn::Abs(hn::LoadU(d, input + i))));
+            }
+            auto bits = hn::ReduceMax(du, maximum);
+            for (; i < num_samples; ++i) {
+                bits = std::max(bits, std::bit_cast<decltype(bits)>(std::abs(input[i])));
+            }
+            return std::bit_cast<FloatType>(bits);
+        }
+
+        static FloatType maxCurvature(const FloatType* input, const size_t num_samples) {
+            static constexpr hn::ScalableTag<FloatType> d;
+            static constexpr size_t lanes = hn::MaxLanes(d);
+            auto maximum = hn::Zero(d);
+            size_t i = 0;
+            for (; i + lanes + 2 <= num_samples; i += lanes) {
+                const auto a = hn::LoadU(d, input + i);
+                const auto b = hn::LoadU(d, input + i + 1);
+                const auto c = hn::LoadU(d, input + i + 2);
+                maximum = hn::Max(maximum, hn::Abs(hn::Sub(hn::Sub(a, b), hn::Sub(b, c))));
+            }
+            auto result = hn::ReduceMax(d, maximum);
+            for (; i + 2 < num_samples; ++i) {
+                const auto second = (input[i] - input[i + 1]) - (input[i + 1] - input[i + 2]);
+                result = std::max(result, std::abs(second));
+            }
+            return result;
+        }
 
 #if defined(HWY_REGISTERS) && (HWY_REGISTERS >= 32)
         static constexpr size_t kPairsPerPass = 8;
