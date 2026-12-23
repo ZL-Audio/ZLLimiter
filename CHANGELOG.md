@@ -4,6 +4,8 @@ LICENSE and CODE are available at [https://github.com/ZL-Audio/ZLLimiter](https:
 
 # Changelog
 
+## 0.1.1
+
 ## 0.1.0
 
 Bug fixes

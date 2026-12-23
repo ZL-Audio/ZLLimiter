@@ -72,8 +72,8 @@ namespace zlpanel {
 
     void ControlSettingPanel::loadSetting() {
         for (size_t i = 0; i < sensitivity_sliders_.size(); ++i) {
-            sensitivity_sliders_[i].getSlider().setValue(static_cast<double>(base_.gui.getSensitivity(
-                static_cast<zlgui::SensitivityIdx>(i))));
+            const auto sensitivity = base_.gui.getSensitivity(static_cast<zlgui::SensitivityIdx>(i));
+            sensitivity_sliders_[i].getSlider().setValue(sensitivity, juce::sendNotificationSync);
         }
         wheel_reverse_box_.getBox().setSelectedId(static_cast<int>(base_.gui.getIsMouseWheelShiftReverse()) + 1);
         rotary_style_box_.getBox().setSelectedId(static_cast<int>(base_.gui.getRotaryStyleID()) + 1);
@@ -95,7 +95,7 @@ namespace zlpanel {
 
     void ControlSettingPanel::resetSetting() {
         for (auto& slider : sensitivity_sliders_) {
-            slider.getSlider().setValue(slider.getSlider().getDoubleClickReturnValue());
+            slider.getSlider().setValue(slider.getSlider().getDoubleClickReturnValue(), juce::sendNotificationSync);
         }
         wheel_reverse_box_.getBox().setSelectedItemIndex(zlstate::PWheelShiftReverse::kDefaultI);
         rotary_style_box_.getBox().setSelectedItemIndex(zlstate::PRotaryStyle::kDefaultI);

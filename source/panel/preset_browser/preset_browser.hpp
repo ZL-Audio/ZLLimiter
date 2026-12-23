@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "../../PluginProcessor.hpp"
-#include "../../gui/gui.hpp"
+#include "../../gui/button/click_button/click_button.hpp"
 #include "../multilingual/tooltip_helper.hpp"
 
 #include "group_list.hpp"

@@ -13,7 +13,6 @@
 
 #include "../../../../PluginProcessor.hpp"
 #include "../../../../chore/thread/tri_buffer.hpp"
-#include "../../../../gui/gui.hpp"
 #include "../../../helper/atomic_bound.hpp"
 #include "../../../helper/history_timing.hpp"
 #include "../../../../dsp/analyzer/analyzer_base/fifo_transfer_buffer.hpp"

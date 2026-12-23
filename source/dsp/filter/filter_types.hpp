@@ -9,26 +9,19 @@
 
 #pragma once
 
-#include <memory>
+#ifndef ZL_ENABLE_FILTER_SCALED_PASS
+#define ZL_ENABLE_FILTER_SCALED_PASS 1
+#endif
 
-#include <juce_gui_basics/juce_gui_basics.h>
+namespace zldsp::filter {
+    inline constexpr double kDbToExp2 = 0.16609640474436813;
+    inline constexpr double kDbToExp2Sqrt = kDbToExp2 * 0.5;
 
-#include "../interface_definitions.hpp"
-
-namespace zlgui::scrolling {
-    class StyledScrollBar final : public juce::ScrollBar {
-    public:
-        explicit StyledScrollBar(UIBase& base, bool is_vertical = true);
-
-        ~StyledScrollBar() override;
-
-        [[nodiscard]] static int getThickness(float font_size);
-
-        [[nodiscard]] static int getContentGap(float font_size);
-
-    private:
-        class LookAndFeel;
-
-        std::unique_ptr<LookAndFeel> look_and_feel_;
+    enum FilterType {
+        kPeak, kLowShelf, kLowPass, kHighShelf, kHighPass,
+        kNotch, kBandPass, kTiltShelf, kFlatTilt, kAllPass, kFlatGain,
+#if ZL_ENABLE_FILTER_SCALED_PASS
+        kScaledLowPass, kScaledHighPass
+#endif
     };
 }

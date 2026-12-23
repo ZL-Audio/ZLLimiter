@@ -9,8 +9,10 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <span>
 #include <tuple>
 #include <vector>
@@ -41,6 +43,12 @@ namespace zlp {
         ~Controller() override;
 
         void prepare(double sample_rate, size_t max_num_samples);
+
+        [[nodiscard]] bool isPrepared() const noexcept {
+            return prepared_.load(std::memory_order::seq_cst);
+        }
+
+        void prepareLatencyForStoppedRestore();
 
         void reset();
 
@@ -164,6 +172,7 @@ namespace zlp {
         static constexpr size_t kMaximumOversampledBlockSize = 512;
 
         LimiterTuple limiters_{};
+        std::array<size_t, kOversamplingModeCount> limiter_latencies_{};
         std::vector<float*> limiter_chunk_pointers_{};
         zldsp::gain::Gain<float> input_gain_{};
         zldsp::gain::Gain<float> output_gain_{};
@@ -212,11 +221,18 @@ namespace zlp {
         std::atomic<int> dither_bit_depth_index_{PDitherBitDepth::kDefaultI};
 
         double sample_rate_{48000.0};
-        bool is_prepared_{false};
+        std::atomic<bool> prepared_{false};
+        std::mutex prepare_mutex_{};
         bool bypass_enabled_{PBypass::kDefaultV};
         bool delta_enabled_{PDelta::kDefaultV};
         size_t oversampling_index_{kOversamplingModeCount};
-        std::atomic<int> pending_latency_samples_{0};
+        enum class LatencyPublishState { kIdle, kPublishing, kPending };
+        std::atomic<LatencyPublishState> latency_publish_state_{LatencyPublishState::kIdle};
+        std::atomic<int> latency_samples_{0};
+
+        void prepareProcessing(double sample_rate, size_t maximum_block_size, size_t maximum_channels);
+
+        void resetProcessing();
 
         void signalParameterUpdates();
 
@@ -224,15 +240,15 @@ namespace zlp {
 
         void prepareLimiters(double sample_rate, size_t maximum_block_size, size_t maximum_channels);
 
-        void selectOversampling(size_t oversampling_index);
+        [[nodiscard]] size_t getRequestedOversamplingIndex() const;
 
         void resetActiveLimiter();
 
         void processActiveLimiter(std::span<float*> buffer, size_t num_samples);
 
-        [[nodiscard]] size_t getActiveLatencySamples() const;
+        bool updateLatency(size_t oversampling_index);
 
-        [[nodiscard]] size_t getMaximumLatencySamples() const;
+        void publishLatency();
 
         void handleAsyncUpdate() override;
     };

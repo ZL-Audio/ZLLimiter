@@ -10,6 +10,7 @@
 #include "controller.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace zlp {
     Controller::Controller(juce::AudioProcessor& processor) :
@@ -20,11 +21,68 @@ namespace zlp {
         cancelPendingUpdate();
     }
 
+    size_t Controller::getRequestedOversamplingIndex() const {
+        const auto index = std::clamp(oversampling_index_parameter_.load(std::memory_order_relaxed),
+                                      0, static_cast<int>(kOversamplingModeCount - 1));
+        return static_cast<size_t>(index);
+    }
+
+    bool Controller::updateLatency(const size_t oversampling_index) {
+        const auto samples = static_cast<int>(limiter_latencies_[oversampling_index]);
+        return latency_samples_.exchange(samples, std::memory_order::acq_rel) != samples;
+    }
+
+    void Controller::publishLatency() {
+        using State = LatencyPublishState;
+        // only the caller that sees idle publishes
+        if (latency_publish_state_.exchange(State::kPending, std::memory_order::acq_rel) != State::kIdle) {
+            return;
+        }
+        // include all pending requests before reading the latency
+        latency_publish_state_.exchange(State::kPublishing, std::memory_order::acq_rel);
+        const auto target = latency_samples_.load(std::memory_order::acquire);
+        if (p_ref_.getLatencySamples() != target) {
+            p_ref_.setLatencySamples(target);
+        }
+        // defer requests made during the host callback until it returns
+        if (latency_publish_state_.exchange(State::kIdle, std::memory_order::acq_rel) == State::kPending) {
+            triggerAsyncUpdate();
+        }
+    }
+
+    void Controller::prepareLatencyForStoppedRestore() {
+        {
+            std::scoped_lock lock{prepare_mutex_};
+            if (!isPrepared()) {
+                return;
+            }
+            // Report latency before the first block. Only the audio thread switches active limiters.
+            updateLatency(getRequestedOversamplingIndex());
+            to_update_.signal();
+        }
+        publishLatency();
+    }
+
     void Controller::prepare(const double sample_rate, const size_t maximum_block_size) {
-        cancelPendingUpdate();
-        is_prepared_ = false;
+        {
+            std::scoped_lock lock{prepare_mutex_};
+            prepared_.store(false, std::memory_order::seq_cst);
+            cancelPendingUpdate();
+            const auto channels = p_ref_.getMainBusNumInputChannels();
+            if (!std::isfinite(sample_rate) || sample_rate <= 0.0 || maximum_block_size == 0
+                || channels < 1 || channels > 2) {
+                latency_samples_.store(0, std::memory_order::release);
+            } else {
+                prepareProcessing(sample_rate, maximum_block_size, static_cast<size_t>(channels));
+                prepared_.store(true, std::memory_order::seq_cst);
+            }
+        }
+        publishLatency();
+    }
+
+    void Controller::prepareProcessing(const double sample_rate, const size_t maximum_block_size,
+                                       const size_t maximum_channels) {
         sample_rate_ = sample_rate;
-        const auto maximum_channels = static_cast<size_t>(p_ref_.getMainBusNumInputChannels());
         prepareLimiters(sample_rate, maximum_block_size, maximum_channels);
         input_gain_.prepare(sample_rate, maximum_block_size, 0.25);
         output_gain_.prepare(sample_rate, maximum_block_size, 0.25);
@@ -45,7 +103,7 @@ namespace zlp {
             limited_buffers_[channel].resize(maximum_block_size);
             limited_pointers_[channel] = limited_buffers_[channel].data();
         }
-        const auto maximum_latency = getMaximumLatencySamples();
+        const auto maximum_latency = std::ranges::max(limiter_latencies_);
         const auto maximum_delay_seconds = static_cast<float>(
             static_cast<double>(maximum_latency) / std::max(sample_rate, 1.0));
         dry_delay_.prepare(sample_rate, maximum_block_size, maximum_channels, maximum_delay_seconds);
@@ -61,25 +119,22 @@ namespace zlp {
         analyzer_generation_.fetch_add(1, std::memory_order_release);
 
         oversampling_index_ = kOversamplingModeCount;
-        is_prepared_ = true;
         signalParameterUpdates();
         prepareBuffer();
-        cancelPendingUpdate();
-        const auto latency = getActiveLatencySamples();
-        pending_latency_samples_.store(static_cast<int>(latency), std::memory_order_release);
-        p_ref_.setLatencySamples(static_cast<int>(latency));
     }
 
     void Controller::reset() {
-        if (!is_prepared_) {
-            return;
+        if (isPrepared()) {
+            resetProcessing();
         }
+    }
 
+    void Controller::resetProcessing() {
         resetActiveLimiter();
         input_gain_.reset();
         output_gain_.reset();
 
-        const auto latency = getActiveLatencySamples();
+        const auto latency = limiter_latencies_[oversampling_index_];
         dry_delay_.setDelayInSamples(static_cast<int>(latency));
         dry_delay_.reset();
         gained_delay_.setDelayInSamples(static_cast<int>(latency));
@@ -89,7 +144,7 @@ namespace zlp {
         gained_delay_fill_remaining_ = 0;
 
         dither_.reset();
-        const auto minimum_delay = std::get<0>(limiters_).getLatencySamples();
+        const auto minimum_delay = limiter_latencies_.front();
         // symmetric FIR ringing spans both sides of the oversampling latency
         const auto maximum_delay = latency + (latency - minimum_delay);
         dither_gate_.prepare(sample_rate_, minimum_delay, maximum_delay);
@@ -98,7 +153,7 @@ namespace zlp {
     }
 
     void Controller::prepareBuffer() {
-        if (!is_prepared_ || !to_update_.check()) {
+        if (!to_update_.check()) {
             return;
         }
 
@@ -121,10 +176,7 @@ namespace zlp {
 
         auto next_oversampling_index = oversampling_index_;
         if (to_update_oversampling_.check()) {
-            const auto index = std::clamp(
-                oversampling_index_parameter_.load(std::memory_order_relaxed),
-                0, static_cast<int>(kOversamplingModeCount - 1));
-            next_oversampling_index = static_cast<size_t>(index);
+            next_oversampling_index = getRequestedOversamplingIndex();
         }
 
         const auto update_all_parameters = next_oversampling_index != oversampling_index_;
@@ -161,7 +213,13 @@ namespace zlp {
         }, limiters_);
 
         // apply parameters before resetting the selected limiter so recovery starts at its new targets
-        selectOversampling(next_oversampling_index);
+        if (update_all_parameters) {
+            oversampling_index_ = next_oversampling_index;
+            resetProcessing();
+        }
+        if (updateLatency(oversampling_index_) && isPrepared()) {
+            triggerAsyncUpdate();
+        }
 
         if (to_update_dither_.check()) {
             const auto mode = static_cast<zldsp::dither::Mode>(std::clamp(
@@ -180,7 +238,7 @@ namespace zlp {
     }
 
     void Controller::process(std::span<float*> buffer, const size_t num_samples, const bool host_bypassed) {
-        if (!is_prepared_ || buffer.empty() || num_samples == 0) {
+        if (!isPrepared() || buffer.size() != dry_pointers_.size()) {
             return;
         }
         prepareBuffer();
@@ -205,7 +263,7 @@ namespace zlp {
         const auto needs_gained_delay = analyzer_on || delta_enabled_;
         if (needs_gained_delay) {
             if (gained_delay_needs_reset_) {
-                const auto latency = getActiveLatencySamples();
+                const auto latency = limiter_latencies_[oversampling_index_];
                 gained_delay_.setDelayInSamples(static_cast<int>(latency));
                 gained_delay_.reset();
                 gained_delay_fill_remaining_ = gained_delay_needs_warmup_ ? latency : 0;
@@ -287,20 +345,8 @@ namespace zlp {
         };
         std::apply([&](auto&... limiter) {
             (prepare_limiter(limiter), ...);
+            limiter_latencies_ = {limiter.getLatencySamples()...};
         }, limiters_);
-    }
-
-    void Controller::selectOversampling(const size_t oversampling_index) {
-        const auto clamped_index = std::min(oversampling_index, kOversamplingModeCount - 1);
-        if (clamped_index == oversampling_index_) {
-            return;
-        }
-        oversampling_index_ = clamped_index;
-        reset();
-
-        const auto latency = getActiveLatencySamples();
-        pending_latency_samples_.store(static_cast<int>(latency), std::memory_order_release);
-        triggerAsyncUpdate();
     }
 
     void Controller::resetActiveLimiter() {
@@ -369,38 +415,7 @@ namespace zlp {
         }
     }
 
-    size_t Controller::getActiveLatencySamples() const {
-        switch (oversampling_index_) {
-        case 0:
-            return std::get<0>(limiters_).getLatencySamples();
-        case 1:
-            return std::get<1>(limiters_).getLatencySamples();
-        case 2:
-            return std::get<2>(limiters_).getLatencySamples();
-        case 3:
-            return std::get<3>(limiters_).getLatencySamples();
-        case 4:
-            return std::get<4>(limiters_).getLatencySamples();
-        case 5:
-            return std::get<5>(limiters_).getLatencySamples();
-        default:
-            jassertfalse;
-            return std::get<2>(limiters_).getLatencySamples();
-        }
-    }
-
-    size_t Controller::getMaximumLatencySamples() const {
-        size_t maximum_latency = 0;
-        const auto update = [&](const auto& limiter) {
-            maximum_latency = std::max(maximum_latency, limiter.getLatencySamples());
-        };
-        std::apply([&](const auto&... limiter) {
-            (update(limiter), ...);
-        }, limiters_);
-        return maximum_latency;
-    }
-
     void Controller::handleAsyncUpdate() {
-        p_ref_.setLatencySamples(pending_latency_samples_.load(std::memory_order_acquire));
+        publishLatency();
     }
 }

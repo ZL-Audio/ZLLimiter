@@ -27,6 +27,7 @@ namespace zlpanel {
             s->setInterceptsMouseClicks(false, false);
         }
         addChildComponent(gain_slider_);
+        updater_.updateComponents();
 
         gain_slider_.addListener(this);
 

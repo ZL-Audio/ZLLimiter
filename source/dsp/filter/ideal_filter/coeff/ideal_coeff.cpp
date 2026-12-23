@@ -20,12 +20,12 @@ namespace zldsp::filter {
 
     std::array<double, 3> IdealCoeff::get1HighPass(double w0) {
         w0 = w0 * ppi;
-        return {w0, 1.0, 0.0};;
+        return {w0, 1.0, 0.0};
     }
 
     std::array<double, 3> IdealCoeff::get1TiltShelf(double w0, const double g) {
         w0 = w0 * ppi;
-        const auto A = std::exp2(g * kDbToExp2Sqrt);;
+        const auto A = std::exp2(g * kDbToExp2Sqrt);
         return {A * w0, A, w0};
     }
 
@@ -36,13 +36,13 @@ namespace zldsp::filter {
 
     std::array<double, 3> IdealCoeff::get1LowShelf(double w0, const double g) {
         w0 = w0 * ppi;
-        const auto A = std::exp2(g * kDbToExp2Sqrt);;
+        const auto A = std::exp2(g * kDbToExp2Sqrt);
         return {w0 / A, 1.0, w0 * A};
     }
 
     std::array<double, 3> IdealCoeff::get1HighShelf(double w0, const double g) {
         w0 = w0 * ppi;
-        const auto A = std::exp2(g * kDbToExp2Sqrt);;
+        const auto A = std::exp2(g * kDbToExp2Sqrt);
         return {w0 * A, A * A, w0 * A};
     }
 
@@ -77,31 +77,46 @@ namespace zldsp::filter {
     std::array<double, 5> IdealCoeff::get2Peak(double w0, const double g, const double q) {
         w0 = w0 * ppi;
         const auto w02 = w0 * w0;
-        const auto A = std::exp2(g * kDbToExp2Sqrt);;
+        const auto A = std::exp2(g * kDbToExp2Sqrt);
         return {w0 / A / q, w02, 1, w0 * A / q, w02};
     }
 
-    std::array<double, 5> IdealCoeff::get2TiltShelf(double w0, const double g, const double q) {
+    IdealCoeff::ShelfContext IdealCoeff::get2ShelfContext(double w0, const double g) {
         w0 = w0 * ppi;
-        const auto A = std::exp2(g * kDbToExp2Sqrt);;
-        const auto Awq = std::sqrt(A) * w0 / q;
-        const auto w02 = w0 * w0;
+        const auto A = std::exp2(g * kDbToExp2Sqrt);
+        return {w0 * w0, A, std::sqrt(A) * w0};
+    }
+
+    std::array<double, 5> IdealCoeff::get2TiltShelf(const double w0, const double g, const double q) {
+        return get2TiltShelf(get2ShelfContext(w0, g), q);
+    }
+
+    std::array<double, 5> IdealCoeff::get2TiltShelf(const ShelfContext& context, const double q) {
+        const auto A = context.gain_sqrt;
+        const auto Awq = context.damping_scale / q;
+        const auto w02 = context.w2;
         return {Awq, A * w02, A, Awq, w02};
     }
 
-    std::array<double, 5> IdealCoeff::get2LowShelf(double w0, const double g, const double q) {
-        w0 = w0 * ppi;
-        const auto A = std::exp2(g * kDbToExp2Sqrt);;
-        const auto Awq = std::sqrt(A) * w0 / q;
-        const auto w02 = w0 * w0;
+    std::array<double, 5> IdealCoeff::get2LowShelf(const double w0, const double g, const double q) {
+        return get2LowShelf(get2ShelfContext(w0, g), q);
+    }
+
+    std::array<double, 5> IdealCoeff::get2LowShelf(const ShelfContext& context, const double q) {
+        const auto A = context.gain_sqrt;
+        const auto Awq = context.damping_scale / q;
+        const auto w02 = context.w2;
         return {Awq / A, w02 / A, 1.0, Awq, A * w02};
     }
 
-    std::array<double, 5> IdealCoeff::get2HighShelf(double w0, const double g, const double q) {
-        w0 = w0 * ppi;
-        const auto A = std::exp2(g * kDbToExp2Sqrt);
-        const auto Awq = std::sqrt(A) * w0 / q;
-        const auto w02 = w0 * w0;
+    std::array<double, 5> IdealCoeff::get2HighShelf(const double w0, const double g, const double q) {
+        return get2HighShelf(get2ShelfContext(w0, g), q);
+    }
+
+    std::array<double, 5> IdealCoeff::get2HighShelf(const ShelfContext& context, const double q) {
+        const auto A = context.gain_sqrt;
+        const auto Awq = context.damping_scale / q;
+        const auto w02 = context.w2;
         return {Awq, A * w02, A * A, A * Awq, A * w02};
     }
 }

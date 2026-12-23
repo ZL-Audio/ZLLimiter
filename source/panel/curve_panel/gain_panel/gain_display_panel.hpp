@@ -14,7 +14,9 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "../../../PluginProcessor.hpp"
-#include "../../../gui/gui.hpp"
+#include "../../../gui/attachment/component_updater.hpp"
+#include "../../../gui/attachment/slider_attachment.hpp"
+#include "../../../gui/slider/extra_slider/snapping_slider.hpp"
 #include "../../multilingual/tooltip_helper.hpp"
 
 namespace zlpanel {
@@ -53,7 +55,7 @@ namespace zlpanel {
         zlgui::UIState& base_;
         zlgui::attachment::ComponentUpdater updater_;
 
-        zlgui::slider::SnappingSlider gain_slider_;
+        zlgui::slider::SnappingSlider<> gain_slider_;
         zlgui::attachment::SliderAttachment<true> gain_slider_attach_;
 
         bool is_mouse_over_{false};

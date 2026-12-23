@@ -39,23 +39,21 @@ namespace zlpanel {
         for (auto* label : {&ceiling_label_, &oversample_label_}) {
             label->setLookAndFeel(&label_laf_);
             label->setJustificationType(juce::Justification::centredRight);
-            label->setBufferedToImage(true);
             addAndMakeVisible(label);
         }
         for (auto* slider : {&ceiling_slider_}) {
             slider->setFontScale(1.5f);
             slider->setJustification(juce::Justification::centred);
-            slider->setBufferedToImage(true);
             slider->getSlider().setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
             slider->getSlider().setSliderSnapsToMousePosition(false);
             addAndMakeVisible(slider);
         }
         ceiling_slider_.setComponentID(zlp::POutputCeiling::kID);
+        ceiling_slider_.setValueToText(zlgui::ValueToText{zlgui::ValueToText::KiloMode::k10K, {2, 2, 1, 0, 1, 0}});
 
         oversample_box_.getLAF().setAlignment(zlgui::combobox::Alignment::kRight);
         oversample_box_.setScrollEnabled(true);
         oversample_box_.getLAF().setFontScale(1.5f);
-        oversample_box_.setBufferedToImage(true);
         addAndMakeVisible(oversample_box_);
 
         true_peak_button_.setImageAlpha(.5f, .75f, 1.f, 1.f);
@@ -66,7 +64,6 @@ namespace zlpanel {
             addAndMakeVisible(button);
         }
 
-        dither_setting_label_.setBufferedToImage(true);
         addAndMakeVisible(dither_setting_label_);
 
         updater_.updateComponents();

@@ -15,7 +15,6 @@ namespace zlpanel {
     ValueBackgroundPanel::ValueBackgroundPanel(PluginProcessor& p, zlgui::UIState& base) :
         base_(base),
         label_(p, base, "Value", zlgui::PanelSettingIdx::kValueSettingPanel) {
-        label_.setBufferedToImage(true);
         addAndMakeVisible(label_);
 
         setInterceptsMouseClicks(false, true);

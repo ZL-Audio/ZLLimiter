@@ -39,7 +39,6 @@ namespace zlpanel {
             click_buttons_[i].getLAF().setJustification(juce::Justification::centred);
             click_button_attachments_[i] = std::make_unique<zlgui::attachment::ButtonAttachment<true>>(
                 click_buttons_[i].getButton(), p.parameters_NA_, click_button_ids[i], updater_);
-            click_buttons_[i].setBufferedToImage(true);
             addAndMakeVisible(click_buttons_[i]);
         }
         updater_.updateComponents();

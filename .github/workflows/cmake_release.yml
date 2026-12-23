@@ -20,6 +20,10 @@ jobs:
   build_and_test:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    outputs:
+      # All matrix jobs build the same commit and export the same CMake metadata.
+      product: ${{ steps.package_info.outputs.product }}
+      version: ${{ steps.package_info.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -80,10 +84,13 @@ jobs:
           architecture: ${{ matrix.architecture }}
           vcvars-script: ${{ matrix.vcvars_script }}
 
-      - name: Set additional env vars for next steps
+      - name: Set package metadata
+        id: package_info
         shell: bash
         run: |
-          echo "ARTIFACT_NAME=${{ env.PRODUCT_NAME }}-${{ env.VERSION }}-${{ matrix.name }}" >> $GITHUB_ENV
+          echo "product=$PRODUCT_NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "ARTIFACT_NAME=$PRODUCT_NAME-$VERSION-${{ matrix.name }}" >> "$GITHUB_ENV"
 
       - name: Check VST3 dependencies and compatibility
         shell: bash
@@ -129,13 +136,7 @@ jobs:
 
       - name: Create DMG (macOS)
         if: ${{ runner.os == 'macOS' }}
-        run: |
-          mkdir "${{ env.ARTIFACTS_PATH }}/dmgtmp"
-          mv "${{ env.ARTIFACT_NAME }}.pkg" "${{ env.ARTIFACTS_PATH }}/dmgtmp"
-          hdiutil create "${{ env.ARTIFACTS_PATH }}/tmp.dmg" -ov -volname "${{ env.ARTIFACT_NAME }}" -fs HFS+ -srcfolder "${{ env.ARTIFACTS_PATH }}/dmgtmp" -format UDRW
-          sync
-          sleep 5
-          hdiutil convert "${{ env.ARTIFACTS_PATH }}/tmp.dmg" -format UDZO -o "${{ env.ARTIFACT_NAME }}.dmg"
+        run: python3 -u packaging/packager_macOS.py --dmg
 
       - name: Upload DMG (macOS)
         if: ${{ runner.os == 'macOS' }}
@@ -143,6 +144,7 @@ jobs:
         with:
           name: ${{ matrix.name }}
           path: "${{ env.ARTIFACT_NAME }}.dmg"
+          if-no-files-found: error
 
       - name: Install WiX v5 (Windows)
         if: ${{ runner.os == 'Windows' }}
@@ -176,6 +178,7 @@ jobs:
         with:
           name: ${{ matrix.name }}
           path: "${{ env.ARTIFACTS_PATH }}/${{ env.ARTIFACT_NAME }}.msi"
+          if-no-files-found: error
 
       - name: Generate Zip (Linux)
         if: ${{ runner.os == 'Linux' }}
@@ -188,9 +191,10 @@ jobs:
         with:
           name: ${{ matrix.name }}
           path: "${{ env.ARTIFACTS_PATH }}/${{ env.ARTIFACT_NAME }}.zip"
+          if-no-files-found: error
 
   release:
-    if: contains(github.ref, 'tags/')
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     needs: build_and_test
     permissions:
@@ -199,25 +203,43 @@ jobs:
       attestations: write
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-          fetch-tags: true
-          ref: ${{ github.ref }}
-
-      - name: Get Artifacts
+      - name: Download release packages
         uses: actions/download-artifact@v8
         with:
-          path: installers/
+          pattern: '{macOS,Linux,Windows}-*'
+          path: downloads/
+
+      - name: Stage only the expected release files
+        shell: bash
+        env:
+          PRODUCT_NAME: ${{ needs.build_and_test.outputs.product }}
+          VERSION: ${{ needs.build_and_test.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$VERSION" != "${GITHUB_REF_NAME#v}" ]]; then
+            echo "::error::CMake version $VERSION does not match tag $GITHUB_REF_NAME"
+            exit 1
+          fi
+          stage_asset() {
+            if [[ ! -f "$1" || ! -s "$1" ]]; then
+              echo "::error::Missing or empty release file $1"
+              exit 1
+            fi
+            mv "$1" installers/
+          }
+          mkdir installers
+          for arch in x86-64 x86-64-AVX2 arm64; do
+            stage_asset "downloads/Windows-$arch/$PRODUCT_NAME-$VERSION-Windows-$arch.msi"
+            stage_asset "downloads/Linux-$arch/$PRODUCT_NAME-$VERSION-Linux-$arch.zip"
+          done
+          for arch in x86-64 arm64; do
+            stage_asset "downloads/macOS-$arch/$PRODUCT_NAME-$VERSION-macOS-$arch.dmg"
+          done
 
       - name: Generate Signed Build Provenance Attestations
         uses: actions/attest-build-provenance@v4
         with:
-          subject-path: |
-            installers/*/*.msi
-            installers/*/*.zip
-            installers/*/*.dmg
+          subject-path: installers/*
 
       - name: Create Release
-        run: gh release create ${{ github.ref_name }} --prerelease installers/*/*.msi installers/*/*.zip installers/*/*.dmg
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease installers/*

@@ -12,7 +12,6 @@
 #include "../../../../state/ui_state.hpp"
 
 #include "../../../../PluginProcessor.hpp"
-#include "../../../../gui/gui.hpp"
 #include "../../../common/setting_label.hpp"
 
 namespace zlpanel {

@@ -11,6 +11,7 @@
 
 #include "../../../state/ui_state.hpp"
 
+#include "../../../gui/button/click_button/click_button.hpp"
 #include "logo_panel.hpp"
 #include "top_control_panel.hpp"
 #include "../../common/setting_label.hpp"

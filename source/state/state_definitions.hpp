@@ -267,6 +267,26 @@ namespace zlstate {
         inline static const auto kRange = juce::NormalisableRange<float>(kMinV, kMaxV, 1.f);
     };
 
+    class PUIStyle : public ChoiceParameters<PUIStyle> {
+    public:
+        static constexpr auto kID = "ui_scale";
+        static constexpr auto kName = "";
+        inline static const auto kChoices = juce::StringArray{
+            "Soft", "Flat"
+        };
+        static constexpr int kDefaultI = 1;
+    };
+
+    class PValueStyle : public ChoiceParameters<PValueStyle> {
+    public:
+        static constexpr auto kID = "value_style";
+        static constexpr auto kName = "";
+        inline static const auto kChoices = juce::StringArray{
+            "Normal", "Compact"
+        };
+        static constexpr int kDefaultI = 1;
+    };
+
     class PWindowSizeFix : public ChoiceParameters<PWindowSizeFix> {
     public:
         static constexpr auto kID = "window_size_fix";
@@ -291,7 +311,8 @@ namespace zlstate {
     public:
         static constexpr auto kID = "font_scale";
         static constexpr auto kName = "";
-        inline static const auto kRange = juce::NormalisableRange<float>(.5f, .9f, .01f);
+        static constexpr auto kMaxV = .9f;
+        inline static const auto kRange = juce::NormalisableRange<float>(.5f, kMaxV, .01f);
         static constexpr auto kDefaultV = .9f;
     };
 
@@ -547,7 +568,7 @@ namespace zlstate {
 
     inline juce::AudioProcessorValueTreeState::ParameterLayout getStateParameterLayout() {
         juce::AudioProcessorValueTreeState::ParameterLayout layout;
-        layout.add(PWindowW::get(), PWindowH::get(), PWindowSizeFix::get(),
+        layout.add(PWindowW::get(), PWindowH::get(), PUIStyle::get(), PValueStyle::get(), PWindowSizeFix::get(),
                    PFontMode::get(), PFontScale::get(), PStaticFontSize::get(),
                    PWheelSensitivity::get(), PWheelFineSensitivity::get(), PWheelShiftReverse::get(),
                    PSliderSensitivity::get(), PSliderFineSensitivity::get(),

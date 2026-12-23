@@ -12,7 +12,6 @@
 #include "../../state/ui_state.hpp"
 
 #include <juce_gui_basics/juce_gui_basics.h>
-#include "../../gui/gui.hpp"
 
 namespace zlpanel {
     class CreditPanel final : public juce::Component {
@@ -34,6 +33,7 @@ namespace zlpanel {
             "Copyright (c) 2023-2026 [zsliu98](https://github.com/zsliu98)\n\n"
             "JUCE framework from [JUCE](https://github.com/juce-framework/JUCE)\n\n"
             "JUCE template from [pamplejuce](https://github.com/sudara/pamplejuce)\n\n"
+            "[ZLGUI](https://github.com/ZL-Audio/ZLGUI) by ZL Audio (Apache-2.0)\n\n"
             "[Highway](https://github.com/google/highway) by [Google](https://github.com/google)\n\n"
             "[Material Symbols](https://github.com/google/material-design-icons) by [Google](https://github.com/google)\n\n"
             "[inter](https://github.com/rsms/inter) by [The Inter Project Authors](https://github.com/rsms/inter)\n\n"
@@ -41,6 +41,7 @@ namespace zlpanel {
             "SplitMix by Sebastiano Vigna (https://prng.di.unimi.it/).\n\n"
             "ATH A noise-shaping reference from [SSRC](https://github.com/shibatch/SSRC) "
             "by Naoki Shibata.\n\n"
+            "Darabundit, Champ C., and Jonathan S. Abel. Conformal Maps for the Discretization of Analog Filters Near the Nyquist Limit. DAFx. (2021).\n\n"
             "Yuriy Ivantsov. On the ideal bilinear and biquadratic digital filter. (2025).";
 
         [[nodiscard]] juce::TextLayout getTipTextLayout(const juce::String& text,

@@ -14,7 +14,11 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "../../../PluginProcessor.hpp"
-#include "../../../gui/gui.hpp"
+#include "../../../gui/attachment/combobox_attachment.hpp"
+#include "../../../gui/attachment/component_updater.hpp"
+#include "../../../gui/attachment/slider_attachment.hpp"
+#include "../../../gui/combobox/compact_combobox/compact_combobox.hpp"
+#include "../../../gui/slider/compact_linear_slider/compact_linear_slider.hpp"
 #include "../../multilingual/tooltip_helper.hpp"
 
 namespace zlpanel {

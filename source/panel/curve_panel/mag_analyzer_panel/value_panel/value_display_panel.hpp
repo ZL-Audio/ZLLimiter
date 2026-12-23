@@ -24,7 +24,6 @@
 #include "../../../../dsp/analyzer/mag_analyzer/magnitude_receiver.hpp"
 #include "../../../../dsp/analyzer/value_analyzer/loudness_receiver.hpp"
 #include "../../../../dsp/analyzer/value_analyzer/stereo_statistics_receiver.hpp"
-#include "../../../../gui/gui.hpp"
 #include "../../../helper/atomic_bound.hpp"
 #include "../../../multilingual/tooltip_helper.hpp"
 #include "../../mag_db_range.hpp"

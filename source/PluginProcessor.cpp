@@ -9,6 +9,7 @@
 
 #include "PluginProcessor.hpp"
 
+#include <algorithm>
 #include <array>
 #include <limits>
 
@@ -74,20 +75,23 @@ void PluginProcessor::changeProgramName(int, const juce::String&) {
 }
 
 void PluginProcessor::prepareToPlay(const double sample_rate, const int samples_per_block) {
-    sample_rate_.store(sample_rate, std::memory_order::relaxed);
-    value_measurement_active_.store(true, std::memory_order::release);
-    value_free_running_ = true;
-    expected_playhead_sample_.reset();
-
+    // internal buffers are sized by kMaxChunkSize, independent of the host-reported block size
+    juce::ignoreUnused(samples_per_block);
+    processorLayoutsChanged();
     const juce::PluginHostType host_type;
     update_channel_layout_per_call_ = host_type.isMaschine();
-
-    controller_.prepare(sample_rate, static_cast<size_t>(samples_per_block));
-
-    updateChannelLayout();
+    has_processed_.store(false, std::memory_order::relaxed);
+    controller_.prepare(sample_rate, kMaxChunkSize);
+    if (controller_.isPrepared()) {
+        sample_rate_.store(sample_rate, std::memory_order::relaxed);
+    }
+    value_measurement_active_.store(controller_.isPrepared(), std::memory_order::release);
+    value_free_running_ = true;
+    expected_playhead_sample_.reset();
 }
 
 void PluginProcessor::releaseResources() {
+    has_processed_.store(false, std::memory_order::relaxed);
     value_measurement_active_.store(false, std::memory_order::release);
     expected_playhead_sample_.reset();
 }
@@ -151,19 +155,15 @@ void PluginProcessor::setStateInformation(const void* data, const int size_in_by
 
     parameters_.replaceState(parameter_state);
     parameters_NA_.replaceState(non_automatable_state);
+    if (!has_processed_.load(std::memory_order::relaxed) || isSuspended() || isNonRealtime()) {
+        controller_.prepareLatencyForStoppedRestore();
+    }
 }
 
-void PluginProcessor::updateChannelLayout() {
-    const auto* main_bus = getBus(true, 0);
-    channel_layout_ = kInvalid;
-    if (main_bus == nullptr) {
-        return;
-    }
-    if (main_bus->getCurrentLayout() == juce::AudioChannelSet::mono()) {
-        channel_layout_ = kMain1;
-    } else if (main_bus->getCurrentLayout() == juce::AudioChannelSet::stereo()) {
-        channel_layout_ = kMain2;
-    }
+void PluginProcessor::processorLayoutsChanged() {
+    const auto main = getMainBusNumInputChannels();
+    const auto layout = main == 1 ? kMain1 : (main == 2 ? kMain2 : kInvalid);
+    channel_layout_.store(layout, std::memory_order::relaxed);
 }
 
 void PluginProcessor::updateValueTransport(const int num_samples) {
@@ -209,29 +209,40 @@ void PluginProcessor::updateValueTransport(const int num_samples) {
 }
 
 void PluginProcessor::processBlockInternal(juce::AudioBuffer<float>& buffer, const bool bypass) {
-    juce::ScopedNoDenormals noDenormals;
+    juce::ScopedNoDenormals no_denormals;
+    const auto has_processed = has_processed_.load(std::memory_order::relaxed);
+    if (!has_processed && !controller_.isPrepared()) {
+        return;
+    }
     updateValueTransport(buffer.getNumSamples());
-    if (buffer.getNumSamples() == 0) {
-        return; // ignore empty blocks
+    if (buffer.getNumSamples() <= 0) {
+        return;
+    }
+    if (!has_processed) {
+        has_processed_.store(true, std::memory_order::relaxed);
     }
     if (update_channel_layout_per_call_) {
-        updateChannelLayout();
+        processorLayoutsChanged();
     }
-    const auto num_main_channels = channel_layout_ == kMain1 ? 1 : (channel_layout_ == kMain2 ? 2 : 0);
-    if (num_main_channels == 0) {
+    const auto layout = channel_layout_.load(std::memory_order::relaxed);
+    const int main_channels = layout == kMain1 ? 1 : 2;
+    if (layout == kInvalid || buffer.getNumChannels() < main_channels) {
         buffer.clear();
         return;
     }
-    std::array<float*, 2> main_pointers{};
-    for (int channel = 0; channel < num_main_channels; ++channel) {
-        main_pointers[static_cast<size_t>(channel)] = buffer.getWritePointer(channel);
+    const auto total_samples = static_cast<size_t>(buffer.getNumSamples());
+    for (size_t start = 0; start < total_samples; start += kMaxChunkSize) {
+        const auto num_samples = std::min(kMaxChunkSize, total_samples - start);
+        const auto offset = static_cast<int>(start);
+        std::array<float*, 2> main_pointers{};
+        for (int channel = 0; channel < main_channels; ++channel) {
+            main_pointers[static_cast<size_t>(channel)] = buffer.getWritePointer(channel, offset);
+        }
+        controller_.process(std::span<float*>{main_pointers.data(), static_cast<size_t>(main_channels)},
+                            num_samples, bypass);
     }
-    controller_.process(std::span<float*>{main_pointers.data(), static_cast<size_t>(num_main_channels)},
-                        static_cast<size_t>(buffer.getNumSamples()), bypass);
 }
 
-juce::AudioProcessor*JUCE_CALLTYPE
-
-createPluginFilter() {
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
     return new PluginProcessor();
 }

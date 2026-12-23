@@ -14,7 +14,7 @@
 namespace zlpanel {
     ControlPanel::ControlPanel(PluginProcessor& p, zlgui::UIState& base,
                                const multilingual::TooltipHelper& tooltip_helper) :
-        base_(base), background_(base, .5f), label_laf_(base.gui),
+        p_ref_(p), base_(base), background_(base, .5f), label_laf_(base.gui),
         top_labels_{
             juce::Label{"", "Main"},
             juce::Label{"", "Support"},
@@ -52,7 +52,6 @@ namespace zlpanel {
             label.setJustificationType(juce::Justification::centred);
             label.setBorderSize(juce::BorderSize<int>{0});
             label.setInterceptsMouseClicks(false, false);
-            label.setBufferedToImage(true);
             addAndMakeVisible(label);
         }
         for (auto& label : labels_) {
@@ -60,7 +59,6 @@ namespace zlpanel {
             label.setJustificationType(juce::Justification::centred);
             label.setBorderSize(juce::BorderSize<int>{0});
             label.setInterceptsMouseClicks(false, false);
-            label.setBufferedToImage(true);
             addAndMakeVisible(label);
         }
 
@@ -72,6 +70,22 @@ namespace zlpanel {
         }
 
         setInterceptsMouseClicks(false, true);
+        lookAndFeelChanged();
+        repaintCallBackSlow();
+    }
+
+    void ControlPanel::lookAndFeelChanged() {
+        const auto compact = base_.gui.getValueStyle() == zlgui::ValueStyle::kCompact;
+        for (auto& slider : sliders_) {
+            if (!compact) {
+                slider.setValueToText(zlgui::ValueToText{zlgui::ValueToText::KiloMode::k10K, {2, 2, 1, 0, 1, 0}});
+            } else if (&slider == &sliders_.back()) {
+                slider.setValueToText(zlgui::ValueToText{zlgui::ValueToText::KiloMode::k10K, {1, 1, 0, 0, 1, 0}});
+            } else {
+                slider.setValueToText(zlgui::ValueToText{zlgui::ValueToText::KiloMode::k10K, {2, 1, 0, 0, 1, 0}});
+            }
+            slider.visibilityChanged();
+        }
     }
 
     int ControlPanel::getIdealWidth() const {
@@ -115,6 +129,14 @@ namespace zlpanel {
     }
 
     void ControlPanel::repaintCallBackSlow() {
+        const auto stereo = !p_ref_.isMainInputMono();
+        auto& channel_delta = sliders_.back();
+        if (channel_delta.isEnabled() != stereo) {
+            channel_delta.setEnabled(stereo);
+            channel_delta.setEditable(stereo);
+            labels_.back().setAlpha(stereo ? 1.f : .5f);
+            top_labels_.back().setAlpha(stereo ? 1.f : .5f);
+        }
         updater_.updateComponents();
     }
 }

@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <optional>
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -34,6 +35,12 @@ public:
     void reset() override;
 
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
+
+    void processorLayoutsChanged() override;
+
+    [[nodiscard]] bool isMainInputMono() const {
+        return channel_layout_.load(std::memory_order::relaxed) == kMain1;
+    }
 
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
@@ -86,16 +93,19 @@ public:
     }
 
 private:
+    static constexpr size_t kMaxChunkSize = 1024;
+
     zlp::Controller controller_;
     zlp::LimiterAttach limiter_attach_;
 
     std::atomic<double> sample_rate_{48000.0};
+    std::atomic<bool> has_processed_{false};
 
     enum ChannelLayout {
         kMain1, kMain2, kInvalid
     };
 
-    ChannelLayout channel_layout_{kInvalid};
+    std::atomic<ChannelLayout> channel_layout_{kMain2};
 
     bool update_channel_layout_per_call_{false};
 
@@ -103,8 +113,6 @@ private:
     std::atomic<bool> value_measurement_active_{true};
     bool value_free_running_{true};
     std::optional<int64_t> expected_playhead_sample_;
-
-    void updateChannelLayout();
 
     void updateValueTransport(int num_samples);
 

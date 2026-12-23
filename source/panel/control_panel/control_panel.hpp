@@ -12,7 +12,10 @@
 #include "../../state/ui_state.hpp"
 
 #include "../../PluginProcessor.hpp"
-#include "../../gui/gui.hpp"
+#include "../../gui/attachment/component_updater.hpp"
+#include "../../gui/attachment/slider_attachment.hpp"
+#include "../../gui/label/name_look_and_feel.hpp"
+#include "../../gui/slider/two_value_rotary_slider/two_value_rotary_slider.hpp"
 #include "../multilingual/tooltip_helper.hpp"
 #include "control_background.hpp"
 
@@ -24,6 +27,8 @@ namespace zlpanel {
 
         void resized() override;
 
+        void lookAndFeelChanged() override;
+
         int getIdealWidth() const;
 
         int getIdealHeight() const;
@@ -32,6 +37,7 @@ namespace zlpanel {
 
     private:
         using Rotary = zlgui::slider::TwoValueRotarySlider<false, false, false>;
+        PluginProcessor& p_ref_;
         zlgui::UIState& base_;
         zlgui::attachment::ComponentUpdater updater_;
         ControlBackground background_;

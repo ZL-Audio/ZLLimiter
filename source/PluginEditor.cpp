@@ -8,6 +8,7 @@
 // You should have received a copy of the GNU Affero General Public License along with ZLLimiter. If not, see <https://www.gnu.org/licenses/>.
 
 #include "PluginEditor.hpp"
+#include "gui/resize_corner/resize_corner.hpp"
 
 PluginEditor::PluginEditor(PluginProcessor& p) :
     AudioProcessorEditor(&p),

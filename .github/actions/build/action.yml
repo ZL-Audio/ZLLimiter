@@ -55,16 +55,16 @@ runs:
         BUILD_CLANG_VERSION: ${{ inputs.clang-version }}
         BUILD_EXTRA_PACKAGES: ${{ inputs.linux-extra-packages }}
       run: |
-        wget -O "$RUNNER_TEMP/zllim-llvm.sh" https://apt.llvm.org/llvm.sh
-        chmod +x "$RUNNER_TEMP/zllim-llvm.sh"
-        sudo "$RUNNER_TEMP/zllim-llvm.sh" "$BUILD_CLANG_VERSION"
+        wget -O "$RUNNER_TEMP/zl-plugin-llvm.sh" https://apt.llvm.org/llvm.sh
+        chmod +x "$RUNNER_TEMP/zl-plugin-llvm.sh"
+        sudo "$RUNNER_TEMP/zl-plugin-llvm.sh" "$BUILD_CLANG_VERSION"
         sudo apt-get update
         packages=(libasound2-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev
                   libxinerama-dev libxrandr-dev libxrender-dev libfreetype-dev
                   libfontconfig1-dev libxi-dev xvfb ninja-build)
         read -r -a extra_packages <<< "$BUILD_EXTRA_PACKAGES"
         sudo apt-get install -y "${packages[@]}" "${extra_packages[@]}"
-        sudo /usr/bin/Xvfb "$DISPLAY" > "$RUNNER_TEMP/zllim-xvfb.log" 2>&1 &
+        sudo /usr/bin/Xvfb "$DISPLAY" > "$RUNNER_TEMP/zl-plugin-xvfb.log" 2>&1 &
 
     - name: Configure and build (Linux and macOS)
       if: runner.os != 'Windows'

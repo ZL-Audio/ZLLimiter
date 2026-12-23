@@ -29,6 +29,7 @@ namespace zlpanel {
         addAndMakeVisible(curve_panel_);
         control_panel_.setBufferedToImage(true);
         addAndMakeVisible(control_panel_);
+        ui_setting_panel_.setBufferedToImage(true);
         addChildComponent(ui_setting_panel_);
         preset_browser_.setBufferedToImage(true);
         addChildComponent(preset_browser_);
@@ -49,11 +50,14 @@ namespace zlpanel {
     void MainPanel::resized() {
         const auto bound = getLocalBounds();
 
-        const auto max_font_size = std::min(static_cast<float>(bound.getWidth()) * kFontSizeOverWidth,
-                                            static_cast<float>(bound.getHeight()) / 16.f);
+        const auto reference_size = std::min(static_cast<float>(bound.getWidth()) * kFontSizeOverWidth,
+                                             static_cast<float>(bound.getHeight()) / 16.f);
+        const auto min_font_size = reference_size * .25f;
+        const auto max_font_size = reference_size * zlstate::PFontScale::kMaxV;
         const auto font_size = base_.gui.getFontMode() == 0
-            ? max_font_size * std::clamp(base_.gui.getFontScale(), 0.25f, 0.9f)
-            : std::clamp(base_.gui.getStaticFontSize(), max_font_size * .25f, max_font_size * 0.9f);
+            ? reference_size * std::clamp(base_.gui.getFontScale(), .25f, zlstate::PFontScale::kMaxV)
+            : std::clamp(base_.gui.getStaticFontSize(), min_font_size, max_font_size);
+        ui_setting_panel_.setStaticFontSizeRange(min_font_size, max_font_size);
         base_.gui.setFontSize(font_size);
         const auto main_bound = bound;
         const auto padding = getPaddingSize(font_size);

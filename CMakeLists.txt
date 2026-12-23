@@ -168,6 +168,7 @@ include(XcodePrettify)
 # This is where you can set preprocessor definitions for JUCE and your plugin
 target_compile_definitions(SharedCode
         INTERFACE
+        ZL_ENABLE_FILTER_SCALED_PASS=0
 
         # JUCE_WEB_BROWSER and JUCE_USE_CURL off by default
         JUCE_WEB_BROWSER=0  # If you set this to 1, add `NEEDS_WEB_BROWSER TRUE` to the `juce_add_plugin` call

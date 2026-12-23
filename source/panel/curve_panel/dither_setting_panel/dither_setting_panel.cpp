@@ -34,7 +34,6 @@ namespace zlpanel {
         for (auto& label : labels_) {
             label.setLookAndFeel(&label_laf_);
             label.setJustificationType(juce::Justification::centredRight);
-            label.setBufferedToImage(true);
             addAndMakeVisible(label);
         }
 
@@ -49,7 +48,6 @@ namespace zlpanel {
             boxes_[i].getBox().setComponentID(box_ids[i]);
             box_attachments_[i] = std::make_unique<zlgui::attachment::ComboBoxAttachment<true>>(
                 boxes_[i].getBox(), p.parameters_, box_ids[i], updater_);
-            boxes_[i].setBufferedToImage(true);
             addAndMakeVisible(boxes_[i]);
         }
 

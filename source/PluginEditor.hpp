@@ -15,7 +15,6 @@
 #include "BinaryData.h"
 
 #include "panel/main_panel.hpp"
-#include "gui/gui.hpp"
 #include "state/state.hpp"
 
 //==============================================================================

@@ -14,7 +14,8 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "../PluginProcessor.hpp"
-#include "../gui/gui.hpp"
+#include "../gui/tooltip/tooltip_look_and_feel.hpp"
+#include "../gui/tooltip/tooltip_window.hpp"
 #include "helper/refresh_handler.hpp"
 #include "multilingual/tooltip_helper.hpp"
 #include "curve_panel/curve_panel.hpp"

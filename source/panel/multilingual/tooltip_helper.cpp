@@ -17,33 +17,26 @@ namespace zlpanel::multilingual {
                 || displayed_lang.startsWith("zh-")) {
                 if (displayed_lang.startsWith("zh-Hant") || displayed_lang.startsWith("zh-hant")) {
                     language_ = kLang_zh_Hant;
-                }
-                else {
+                } else {
                     language_ = kLang_zh_Hans;
                 }
-            }
-            else if (displayed_lang == "it" || displayed_lang == "ita" ||
+            } else if (displayed_lang == "it" || displayed_lang == "ita" ||
                 displayed_lang.startsWith("it-") || displayed_lang.startsWith("ita-")) {
                 language_ = kLang_it;
-            }
-            else if (displayed_lang == "ja" || displayed_lang == "jpn" ||
+            } else if (displayed_lang == "ja" || displayed_lang == "jpn" ||
                 displayed_lang.startsWith("ja-") || displayed_lang.startsWith("jpn-")) {
                 language_ = kLang_ja;
-            }
-            else if (displayed_lang == "de" || displayed_lang == "deu" || displayed_lang == "ger" ||
+            } else if (displayed_lang == "de" || displayed_lang == "deu" || displayed_lang == "ger" ||
                 displayed_lang.startsWith("de-") || displayed_lang.startsWith("deu-") ||
                 displayed_lang.startsWith("ger-")) {
                 language_ = kLang_de;
-            }
-            else if (displayed_lang == "es" || displayed_lang == "spa" ||
+            } else if (displayed_lang == "es" || displayed_lang == "spa" ||
                 displayed_lang.startsWith("es-") || displayed_lang.startsWith("spa-")) {
                 language_ = kLang_es;
-            }
-            else {
+            } else {
                 language_ = kLang_en;
             }
-        }
-        else {
+        } else {
             language_ = language;
         }
     }
@@ -79,4 +72,12 @@ namespace zlpanel::multilingual {
         }
         }
     }
-} // zlpanel
+
+    static_assert(en::kTexts.size() == static_cast<size_t>(kLabelNum) + 1, "en tooltip count mismatch");
+    static_assert(zh_Hans::kTexts.size() == static_cast<size_t>(kLabelNum) + 1, "zh_Hans tooltip count mismatch");
+    static_assert(zh_Hant::kTexts.size() == static_cast<size_t>(kLabelNum) + 1, "zh_Hant tooltip count mismatch");
+    static_assert(it::kTexts.size() == static_cast<size_t>(kLabelNum) + 1, "it tooltip count mismatch");
+    static_assert(ja::kTexts.size() == static_cast<size_t>(kLabelNum) + 1, "ja tooltip count mismatch");
+    static_assert(de::kTexts.size() == static_cast<size_t>(kLabelNum) + 1, "de tooltip count mismatch");
+    static_assert(es::kTexts.size() == static_cast<size_t>(kLabelNum) + 1, "es tooltip count mismatch");
+}

@@ -30,7 +30,6 @@ namespace zlpanel {
                                    panel_open < .5f ? 1.f : 0.f);
         };
         preset_button_.setImageAlpha(.5f, .75f, 1.f, 1.f);
-        preset_button_.setBufferedToImage(true);
         addAndMakeVisible(preset_button_);
         addAndMakeVisible(analyzer_label_);
         addAndMakeVisible(top_control_panel_);

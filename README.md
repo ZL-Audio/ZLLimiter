@@ -26,7 +26,7 @@ sudo apt-get update && sudo apt install libasound2-dev libx11-dev libxcomposite-
 
 ### Clone and Build
 
-Once you have set up the environment, you can clone the ZL Spectrum Equalizer code, populate all submodules, then configure & build the code. Please set:
+Once you have set up the environment, you can clone the ZL Limiter code, populate all submodules, then configure & build the code. Please set:
 
 - the variable `ZL_JUCE_FORMATS` as a list of plugin formats that you want, e.g., `"VST3;LV2"`
   - AAX plug-ins need to be digitally signed using PACE Anti-Piracy's signing tools before they will run in commercially available versions of Pro Tools.
@@ -63,6 +63,8 @@ JUCE framework from [JUCE](https://github.com/juce-framework/JUCE) ([license](li
 
 JUCE template from [pamplejuce](https://github.com/sudara/pamplejuce) ([license](licenses/pamplejuce_LICENSE.txt)).
 
+[ZLGUI](https://github.com/ZL-Audio/ZLGUI) by ZL Audio ([license](https://github.com/ZL-Audio/ZLGUI/blob/main/LICENSE.md)).
+
 [Highway](https://github.com/google/highway) by [Google](https://github.com/google) ([license](licenses/highway_LICENSE.md)).
 
 [Material Symbols](https://github.com/google/material-design-icons) by [Google](https://github.com/google) ([license](licenses/material-design-icons_LICENSE.txt)).
@@ -72,5 +74,9 @@ JUCE template from [pamplejuce](https://github.com/sudara/pamplejuce) ([license]
 [xoshiro256**](https://prng.di.unimi.it/xoshiro256starstar.c) by David Blackman and Sebastiano Vigna, with [SplitMix](https://prng.di.unimi.it/splitmix.c) seeding by Sebastiano Vigna ([license](licenses/xoshiro256starstar_LICENSE.txt)).
 
 ATH A noise-shaping reference from [SSRC](https://github.com/shibatch/SSRC) by Naoki Shibata ([license](licenses/SSRC_LICENSE.txt)).
+
+## References
+
+Darabundit, Champ C., and Jonathan S. Abel. [*Conformal Maps for the Discretization of Analog Filters Near the Nyquist Limit.*](https://www.dafx.de/paper-archive/2021/proceedings/papers/DAFx20in21_paper_15.pdf). DAFx. (2021).
 
 Yuriy Ivantsov. *On the Ideal Bilinear and Biquadratic Digital Filter*. (2025).

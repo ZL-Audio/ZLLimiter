@@ -10,19 +10,33 @@
 #include "other_ui_setting_panel.hpp"
 
 namespace zlpanel {
-    OtherUISettingPanel::OtherUISettingPanel(PluginProcessor& p, zlgui::UIState& base)
-        : p_ref_(p),
-          base_(base), name_laf_(base.gui),
-          refresh_rate_box_(zlstate::PTargetRefreshSpeed::kChoices, base.gui),
-          combobox_alignment_box_(zlstate::PComboboxAlignment::kChoices, base.gui),
-          mag_curve_slider_("Mag", base.gui),
-          tooltip_box_(zlstate::PTooltipLang::kChoices, base.gui),
-          font_mode_box_(zlstate::PFontMode::kChoices, base.gui),
-          font_scale_slider_("Scale", base.gui),
-          static_font_size_slider_("Static", base.gui),
-          window_size_fix_box_(zlstate::PWindowSizeFix::kChoices, base.gui) {
+    OtherUISettingPanel::OtherUISettingPanel(PluginProcessor& p, zlgui::UIState& base) :
+        p_ref_(p),
+        base_(base), name_laf_(base.gui),
+        ui_style_box_(zlstate::PUIStyle::kChoices, base.gui),
+        value_style_box_(zlstate::PValueStyle::kChoices, base.gui),
+        refresh_rate_box_(zlstate::PTargetRefreshSpeed::kChoices, base.gui),
+        combobox_alignment_box_(zlstate::PComboboxAlignment::kChoices, base.gui),
+        mag_curve_slider_("Mag", base.gui),
+        tooltip_box_(zlstate::PTooltipLang::kChoices, base.gui),
+        font_mode_box_(zlstate::PFontMode::kChoices, base.gui),
+        font_scale_slider_("Scale", base.gui),
+        static_font_size_slider_("Static", base.gui),
+        window_size_fix_box_(zlstate::PWindowSizeFix::kChoices, base.gui) {
         juce::ignoreUnused(p_ref_);
         name_laf_.setFontScale(zlgui::kFontHuge);
+
+        ui_style_label_.setText("UI Style", juce::dontSendNotification);
+        ui_style_label_.setJustificationType(juce::Justification::centredRight);
+        ui_style_label_.setLookAndFeel(&name_laf_);
+        addAndMakeVisible(ui_style_label_);
+        addAndMakeVisible(ui_style_box_);
+
+        value_style_label_.setText("Value Style", juce::dontSendNotification);
+        value_style_label_.setJustificationType(juce::Justification::centredRight);
+        value_style_label_.setLookAndFeel(&name_laf_);
+        addAndMakeVisible(value_style_label_);
+        addAndMakeVisible(value_style_box_);
 
         refresh_rate_label_.setText("Refresh Rate", juce::dontSendNotification);
         refresh_rate_label_.setJustificationType(juce::Justification::centredRight);
@@ -56,8 +70,9 @@ namespace zlpanel {
         addAndMakeVisible(font_label_);
         font_mode_box_.getBox().addListener(this);
         addAndMakeVisible(font_mode_box_);
-        font_scale_slider_.getSlider().setNormalisableRange(juce::NormalisableRange<double>(0.5, 0.9, .01));
-        font_scale_slider_.getSlider().setDoubleClickReturnValue(true, 0.9);
+        font_scale_slider_.getSlider().setNormalisableRange(
+            juce::NormalisableRange<double>(.5, zlstate::PFontScale::kMaxV, .01));
+        font_scale_slider_.getSlider().setDoubleClickReturnValue(true, zlstate::PFontScale::kDefaultV);
         addAndMakeVisible(font_scale_slider_);
         static_font_size_slider_.setInterceptsMouseClicks(false, false);
         addAndMakeVisible(static_font_size_slider_);
@@ -70,18 +85,22 @@ namespace zlpanel {
     }
 
     void OtherUISettingPanel::loadSetting() {
+        ui_style_box_.getBox().setSelectedItemIndex(static_cast<int>(base_.gui.getUIStyle()));
+        value_style_box_.getBox().setSelectedItemIndex(static_cast<int>(base_.gui.getValueStyle()));
         refresh_rate_box_.getBox().setSelectedItemIndex(static_cast<int>(base_.getRefreshRateID()));
         combobox_alignment_box_.getBox().setSelectedItemIndex(static_cast<int>(base_.gui.getComboboxAlignment()));
-        mag_curve_slider_.getSlider().setValue(base_.getMagCurveThickness());
+        mag_curve_slider_.getSlider().setValue(base_.getMagCurveThickness(), juce::sendNotificationSync);
         tooltip_box_.getBox().setSelectedItemIndex(static_cast<int>(base_.gui.getTooltipLangID()));
         font_mode_box_.getBox().setSelectedItemIndex(static_cast<int>(base_.gui.getFontMode()), juce::sendNotificationSync);
-        font_scale_slider_.getSlider().setValue(static_cast<double>(base_.gui.getFontScale()));
-        static_font_size_slider_.getSlider().setValue(static_cast<double>(base_.gui.getFontSize()));
+        font_scale_slider_.getSlider().setValue(base_.gui.getFontScale(), juce::sendNotificationSync);
+        static_font_size_slider_.getSlider().setValue(base_.gui.getFontSize(), juce::sendNotificationSync);
         window_size_fix_box_.getBox().setSelectedItemIndex(static_cast<int>(base_.getWindowSizeFix()));
         comboBoxChanged(&font_mode_box_.getBox());
     }
 
     void OtherUISettingPanel::saveSetting() {
+        base_.gui.setUIStyle(static_cast<zlgui::UIStyle>(ui_style_box_.getBox().getSelectedItemIndex()));
+        base_.gui.setValueStyle(static_cast<zlgui::ValueStyle>(value_style_box_.getBox().getSelectedItemIndex()));
         base_.setRefreshRateID(static_cast<size_t>(refresh_rate_box_.getBox().getSelectedItemIndex()));
         base_.gui.setComboboxAlignment(static_cast<size_t>(combobox_alignment_box_.getBox().getSelectedItemIndex()));
         base_.setMagCurveThickness(static_cast<float>(mag_curve_slider_.getSlider().getValue()));
@@ -94,13 +113,15 @@ namespace zlpanel {
     }
 
     void OtherUISettingPanel::resetSetting() {
+        ui_style_box_.getBox().setSelectedItemIndex(zlstate::PUIStyle::kDefaultI);
+        value_style_box_.getBox().setSelectedItemIndex(zlstate::PValueStyle::kDefaultI);
         refresh_rate_box_.getBox().setSelectedItemIndex(zlstate::PTargetRefreshSpeed::kDefaultI);
         combobox_alignment_box_.getBox().setSelectedItemIndex(zlstate::PComboboxAlignment::kDefaultI);
         tooltip_box_.getBox().setSelectedItemIndex(zlstate::PTooltipLang::kDefaultI);
         font_mode_box_.getBox().setSelectedItemIndex(zlstate::PFontMode::kDefaultI, juce::sendNotificationSync);
         window_size_fix_box_.getBox().setSelectedItemIndex(zlstate::PWindowSizeFix::kDefaultI);
         for (auto* slider : {&mag_curve_slider_, &font_scale_slider_, &static_font_size_slider_}) {
-            slider->getSlider().setValue(slider->getSlider().getDoubleClickReturnValue());
+            slider->getSlider().setValue(slider->getSlider().getDoubleClickReturnValue(), juce::sendNotificationSync);
         }
         comboBoxChanged(&font_mode_box_.getBox());
         saveSetting();
@@ -110,7 +131,7 @@ namespace zlpanel {
         const auto padding = juce::roundToInt(base_.gui.getFontSize() * kPaddingScale * 3.f);
         const auto slider_height = juce::roundToInt(base_.gui.getFontSize() * kSliderHeightScale);
 
-        return padding * 7 + slider_height * 6;
+        return 9 * padding + 8 * slider_height;
     }
 
     void OtherUISettingPanel::resized() {
@@ -119,6 +140,20 @@ namespace zlpanel {
         const auto slider_height = juce::roundToInt(base_.gui.getFontSize() * kSliderHeightScale);
 
         auto bound = getLocalBounds();
+        {
+            bound.removeFromTop(padding);
+            auto local_bound = bound.removeFromTop(slider_height);
+            ui_style_label_.setBounds(local_bound.removeFromLeft(slider_width * 2));
+            local_bound.removeFromLeft(padding);
+            ui_style_box_.setBounds(local_bound.removeFromLeft(slider_width).reduced(0, padding / 3));
+        }
+        {
+            bound.removeFromTop(padding);
+            auto local_bound = bound.removeFromTop(slider_height);
+            value_style_label_.setBounds(local_bound.removeFromLeft(slider_width * 2));
+            local_bound.removeFromLeft(padding);
+            value_style_box_.setBounds(local_bound.removeFromLeft(slider_width).reduced(0, padding / 3));
+        }
         {
             bound.removeFromTop(padding);
             auto local_bound = bound.removeFromTop(slider_height);
@@ -158,18 +193,6 @@ namespace zlpanel {
             font_scale_slider_.setBounds(local_bound.removeFromLeft(slider_width));
             local_bound.removeFromLeft(padding);
             static_font_size_slider_.setBounds(local_bound.removeFromLeft(slider_width));
-
-            if (parent_width_ < 2) {
-                static_font_size_slider_.setVisible(false);
-                return;
-            }
-            static_font_size_slider_.setVisible(true);
-            const auto max_font_size = std::floor(static_cast<float>(parent_width_) * kFontSizeOverWidth);
-            const auto min_font_size = std::ceil(static_cast<float>(parent_width_) * kFontSizeOverWidth * .25f);
-            static_font_size_slider_.getSlider().setNormalisableRange(juce::NormalisableRange<double>(
-                min_font_size, max_font_size, 0.01));
-            static_font_size_slider_.getSlider().setDoubleClickReturnValue(
-                true, .5f * (min_font_size + max_font_size));
         }
         {
             bound.removeFromTop(padding);
@@ -180,8 +203,16 @@ namespace zlpanel {
         }
     }
 
-    void OtherUISettingPanel::setParentWidth(const int width) {
-        parent_width_ = width;
+    void OtherUISettingPanel::setStaticFontSizeRange(const float min_size, const float max_size) {
+        const auto minimum = std::ceil(min_size * 100.f) / 100.;
+        const auto maximum = std::floor(max_size * 100.f) / 100.;
+        if (maximum <= minimum) {
+            return;
+        }
+        auto& slider = static_font_size_slider_.getSlider();
+        slider.setNormalisableRange(juce::NormalisableRange<double>(minimum, maximum, .01));
+        slider.setDoubleClickReturnValue(true, .5 * (minimum + maximum));
+        static_font_size_slider_.visibilityChanged();
     }
 
     void OtherUISettingPanel::comboBoxChanged(juce::ComboBox*) {

@@ -31,7 +31,6 @@ namespace zlpanel {
         value_consumer_(transfer_buffer_.getMulticastFIFO().addConsumer()) {
         addAndMakeVisible(peak_panel_);
         addAndMakeVisible(meter_panel_);
-        value_panel_.setBufferedToImage(true);
         addAndMakeVisible(value_panel_);
         top_panel_.setBufferedToImage(true);
         addAndMakeVisible(top_panel_);

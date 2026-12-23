@@ -12,7 +12,7 @@
 #include "../../state/ui_state.hpp"
 
 #include "../../PluginProcessor.hpp"
-#include "../../gui/gui.hpp"
+#include "../../gui/button/click_button/click_button.hpp"
 
 #include "colour_setting_panel.hpp"
 #include "control_setting_panel.hpp"
@@ -33,6 +33,10 @@ namespace zlpanel {
         void resized() override;
 
         void loadSetting();
+
+        void setStaticFontSizeRange(const float min_size, const float max_size) {
+            other_panel_.setStaticFontSizeRange(min_size, max_size);
+        }
 
         void flushPendingScroll();
 

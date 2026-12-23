@@ -28,8 +28,10 @@ namespace zlpanel {
         link_box_.getLAF().setItemAlignment(box_alignment);
         addAndMakeVisible(link_box_);
         input_slider_.setComponentID(zlp::PInputGain::kID);
+        input_slider_.setValueToText(zlgui::ValueToText{zlgui::ValueToText::KiloMode::k10K, {2, 2, 1, 0, 1, 0}});
         input_slider_.getSlider().setDraggingEnabled(false);
         addAndMakeVisible(input_slider_);
+        updater_.updateComponents();
     }
 
     void GainFooterPanel::paint(juce::Graphics& g) {

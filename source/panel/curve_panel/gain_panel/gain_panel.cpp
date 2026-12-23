@@ -21,9 +21,7 @@ namespace zlpanel {
         gain_display_panel(p, base, tooltip_helper) {
         gain_background_panel.setBufferedToImage(true);
         addAndMakeVisible(gain_background_panel);
-        gain_footer_panel.setBufferedToImage(true);
         addAndMakeVisible(gain_footer_panel);
-        gain_display_panel.setBufferedToImage(true);
         addAndMakeVisible(gain_display_panel);
     }
 

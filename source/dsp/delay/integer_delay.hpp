@@ -49,6 +49,9 @@ namespace zldsp::delay {
         }
 
         void process(std::span<FloatType* const> input, std::span<FloatType*> output, size_t num_samples) {
+            if (num_samples == 0) {
+                return;
+            }
             // write input samples to states
             const auto next_tail = (tail_ + static_cast<int>(num_samples)) % capacity_;
             if (next_tail > tail_) {
@@ -80,20 +83,10 @@ namespace zldsp::delay {
         }
 
         void setDelay(const FloatType delay_seconds) {
-            const auto delay_samples = static_cast<int>(std::round(delay_seconds * sample_rate_));
-            const auto pre_delay_samples = static_cast<int>(std::round(delay_seconds_ * sample_rate_));
-            const auto delta = delay_samples - pre_delay_samples;
             delay_seconds_ = delay_seconds;
-            if (delta < 0) {
-                tail_ += delta;
-                if (tail_ < 0) {
-                    tail_ += capacity_;
-                }
-            } else {
-                head_ -= delta;
-                if (head_ < 0) {
-                    head_ += capacity_;
-                }
+            head_ = tail_ - getDelayInSamples();
+            if (head_ < 0) {
+                head_ += capacity_;
             }
         }
 
