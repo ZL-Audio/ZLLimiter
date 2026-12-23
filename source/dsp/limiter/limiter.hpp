@@ -205,34 +205,36 @@ namespace zldsp::limiter {
                 auto& processing_pointers = oversampler_.getOSPointer();
                 processing_buffer = std::span<FloatType*>{processing_pointers.data(), num_channels};
             }
-            const auto gains = std::span<FloatType*>{gain_pointers_.data(), num_channels};
+            auto peaks = std::span<const FloatType* const>{processing_buffer.data(), num_channels};
+            auto attenuation = std::span<FloatType*>{gain_pointers_.data(), num_channels};
             if constexpr (kPoolingFactor > 1) {
-                // pool to 4x, plan attenuation, then interpolate back to the processing rate
+                // pool peaks to 4x before planning attenuation
                 for (size_t channel = 0; channel < num_channels; ++channel) {
                     poolPeaks<kPoolingFactor>(processing_buffer[channel], peak_buffers_[channel].data(),
                                              planning_samples);
                 }
-                const auto attenuation = std::span<FloatType*>{attenuation_pointers_.data(), num_channels};
-                style_.process(std::span<const FloatType* const>{peak_pointers_.data(), num_channels},
-                               attenuation, planning_samples, low_frequency_weights);
-                attenuation_delay_.process(attenuation, planning_samples);
-                for (size_t channel = 0; channel < num_channels; ++channel) {
-                    attenuation_interpolators_[channel].template process<kPoolingFactor>(
-                        attenuation[channel], gains[channel], planning_samples);
-                }
-            } else {
-                // plan attenuation directly from processing-rate samples through 4x
-                style_.process(std::span<const FloatType* const>{processing_buffer.data(), num_channels},
-                               gains, processing_samples, low_frequency_weights);
-                attenuation_delay_.process(gains, processing_samples);
-                for (size_t channel = 0; channel < num_channels; ++channel) {
-                    attenuationToGain(gains[channel], processing_samples);
-                }
+                peaks = {peak_pointers_.data(), num_channels};
+                attenuation = {attenuation_pointers_.data(), num_channels};
             }
-            // main signal delay
+            style_.process(peaks, attenuation, planning_samples, low_frequency_weights);
+            attenuation_delay_.process(attenuation, planning_samples);
             main_delay_.process(processing_buffer, processing_samples);
+
             for (size_t channel = 0; channel < num_channels; ++channel) {
-                vector::multiply(processing_buffer[channel], gain_buffers_[channel].data(), processing_samples);
+                // the delay and interpolator may still hold attenuation from earlier blocks
+                if (std::fpclassify(attenuation[channel][0]) == FP_ZERO &&
+                    (kPoolingFactor == 1 || attenuation_interpolators_[channel].isIdle()) &&
+                    vector::max_abs_of(attenuation[channel], planning_samples) <= FloatType(0)) {
+                    continue;
+                }
+                auto* const gain = gain_buffers_[channel].data();
+                if constexpr (kPoolingFactor > 1) {
+                    attenuation_interpolators_[channel].template process<kPoolingFactor>(
+                        attenuation[channel], gain, planning_samples);
+                } else {
+                    attenuationToGain(gain, processing_samples);
+                }
+                vector::multiply(processing_buffer[channel], gain, processing_samples);
             }
             guardian_.process(processing_buffer, processing_samples);
             // down-sample

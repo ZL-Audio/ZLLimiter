@@ -30,6 +30,11 @@ namespace zldsp::limiter {
             previous_endpoint_db_ = attenuation_db;
         }
 
+        [[nodiscard]] bool isIdle() const noexcept {
+            return std::fpclassify(previous_attenuation_db_) == FP_ZERO &&
+                std::fpclassify(previous_endpoint_db_) == FP_ZERO;
+        }
+
         template <size_t Factor>
         void process(const FloatType* HWY_RESTRICT attenuation_db, FloatType* HWY_RESTRICT output_gain,
                      const size_t num_samples) {

@@ -50,6 +50,10 @@ namespace zldsp::limiter {
             return static_cast<FloatType>(state_);
         }
 
+        [[nodiscard]] bool isIdle() const noexcept {
+            return std::fpclassify(state_) == FP_ZERO;
+        }
+
     private:
         double sample_rate_{48000.0};
         double attack_ms_{0.0};

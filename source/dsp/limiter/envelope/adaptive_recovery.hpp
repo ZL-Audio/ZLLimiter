@@ -51,6 +51,10 @@ namespace zldsp::limiter {
             slow_increment_ = (target_slow_step_ - slow_step_) / static_cast<double>(ramp_samples_);
         }
 
+        [[nodiscard]] bool isIdle() const noexcept {
+            return ramp_remaining_ == 0 && persistence_.isIdle() && depth_.isIdle();
+        }
+
         FloatType processSample(const FloatType maximum_planned_db,
                                 const FloatType low_frequency_weight = FloatType(0)) {
             if (ramp_remaining_ > 0) {

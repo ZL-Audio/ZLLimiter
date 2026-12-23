@@ -14,15 +14,26 @@
 #include <span>
 #include <vector>
 
+#include "../../chore/decibels.hpp"
+#include "../../vector/vector.hpp"
 #include "../limiter_definitions.hpp"
 #include "../envelope/adaptive_recovery.hpp"
 #include "../envelope/asymmetric_follower.hpp"
 #include "../envelope/lookahead_envelope.hpp"
-#include "../../vector/highway_import.hpp"
 
 namespace zldsp::limiter {
     namespace clean_detail {
         namespace hn = hwy::HWY_NAMESPACE;
+
+        template <typename FloatType>
+        inline constexpr FloatType kLogMinimum = static_cast<FloatType>(1e-12);
+
+        template <typename FloatType>
+        FloatType noDemandLimit(const FloatType ceiling_db) {
+            // keep the log calculation near the ceiling to avoid rounding differences
+            const auto limit = chore::decibelsToGain(ceiling_db - FloatType(0.01));
+            return limit > kLogMinimum<FloatType> ? limit : FloatType(0);
+        }
 
         template <typename FloatType>
         HWY_INLINE void calculateRequired(const FloatType* HWY_RESTRICT peaks,
@@ -31,10 +42,9 @@ namespace zldsp::limiter {
                                           const FloatType ceiling_db) {
             static constexpr hn::ScalableTag<FloatType> d;
             static constexpr size_t lanes = hn::MaxLanes(d);
-            static constexpr auto kLogMinimum = static_cast<FloatType>(1e-12);
             static constexpr auto kLogMultiplier = static_cast<FloatType>(8.6858896380650365530);
 
-            const auto log_minimum = hn::Set(d, kLogMinimum);
+            const auto log_minimum = hn::Set(d, kLogMinimum<FloatType>);
             const auto log_multiplier = hn::Set(d, kLogMultiplier);
             const auto ceiling = hn::Set(d, ceiling_db);
             const auto zero = hn::Zero(d);
@@ -46,7 +56,7 @@ namespace zldsp::limiter {
                 hn::StoreU(hn::Max(hn::Sub(peak_db, ceiling), zero), d, required + i);
             }
             for (; i < num_samples; ++i) {
-                const auto peak = std::max(std::abs(peaks[i]), kLogMinimum);
+                const auto peak = std::max(std::abs(peaks[i]), kLogMinimum<FloatType>);
                 const auto peak_db = kLogMultiplier * std::log(peak);
                 required[i] = std::max(FloatType(0), peak_db - ceiling_db);
             }
@@ -141,6 +151,7 @@ namespace zldsp::limiter {
 
         void setCeilingDecibels(const FloatType ceiling_db) {
             ceiling_db_ = ceiling_db;
+            no_demand_limit_ = clean_detail::noDemandLimit(ceiling_db);
         }
 
         /**
@@ -152,40 +163,31 @@ namespace zldsp::limiter {
                      const size_t num_samples,
                      const std::span<const FloatType> low_frequency_weights = {}) {
             const auto num_channels = peak_buffers.size();
-            if (num_channels == 0) {
+            if (num_channels == 0 || num_samples == 0) {
                 return;
             }
-            const auto weights = lookahead_.front().getWeights();
+            if (canSkipLookahead(peak_buffers, num_samples)) {
+                bool idle = recovery_.isIdle() && common_support_.isIdle();
+                for (size_t channel = 0; channel < num_channels; ++channel) {
+                    lookahead_[channel].advanceZeros(num_samples);
+                    idle = idle && std::fpclassify(fast_state_[channel]) == FP_ZERO;
+                }
+                if (idle) {
+                    for (size_t channel = 0; channel < num_channels; ++channel) {
+                        std::fill_n(attenuation_buffers[channel], num_samples, FloatType(0));
+                    }
+                } else {
+                    // continue release tails and parameter ramps with zero planned demand
+                    processEnvelope<false>(attenuation_buffers.first(num_channels), num_samples, low_frequency_weights);
+                }
+                return;
+            }
+
             for (size_t channel = 0; channel < num_channels; ++channel) {
                 clean_detail::calculateRequired(
                     peak_buffers[channel], attenuation_buffers[channel], num_samples, ceiling_db_);
             }
-
-            for (size_t i = 0; i < num_samples; ++i) {
-                FloatType maximum_planned{0};
-                for (size_t channel = 0; channel < num_channels; ++channel) {
-                    fast_[channel] = lookahead_[channel].processSample(attenuation_buffers[channel][i], weights);
-                    maximum_planned = std::max(maximum_planned, fast_[channel]);
-                }
-                const auto low_frequency_weight =
-                    low_frequency_weights.empty() ? FloatType(0) : low_frequency_weights[i];
-                const auto release_step = recovery_.processSample(maximum_planned, low_frequency_weight);
-                FloatType maximum_fast{0};
-                for (size_t channel = 0; channel < num_channels; ++channel) {
-                    const auto planned = fast_[channel];
-                    auto& state = fast_state_[channel];
-                    state = planned >= state ? planned : std::max(planned, state + release_step * (planned - state));
-                    fast_[channel] = state;
-                    maximum_fast = std::max(maximum_fast, fast_[channel]);
-                }
-
-                const auto common = common_support_.processSample(maximum_fast);
-                const auto minimum_fast = maximum_fast - channel_delta_db_;
-                for (size_t channel = 0; channel < num_channels; ++channel) {
-                    const auto bounded_fast = std::max(fast_[channel], minimum_fast);
-                    attenuation_buffers[channel][i] = clean_detail::smoothMaximum(bounded_fast, common);
-                }
-            }
+            processEnvelope<true>(attenuation_buffers.first(num_channels), num_samples, low_frequency_weights);
         }
 
         [[nodiscard]] size_t getMaximumDelaySamples() const {
@@ -193,9 +195,53 @@ namespace zldsp::limiter {
         }
 
     private:
+        [[nodiscard]] bool canSkipLookahead(std::span<const FloatType* const> peaks, const size_t num_samples) const {
+            for (size_t channel = 0; channel < peaks.size(); ++channel) {
+                if (lookahead_[channel].hasDemand() ||
+                    vector::max_abs_of(peaks[channel], num_samples) >= no_demand_limit_) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        template <bool ProcessLookahead>
+        void processEnvelope(std::span<FloatType* const> attenuation_buffers, const size_t num_samples,
+                             const std::span<const FloatType> low_frequency_weights) {
+            const auto num_channels = attenuation_buffers.size();
+            const auto weights = lookahead_.front().getWeights();
+            for (size_t i = 0; i < num_samples; ++i) {
+                FloatType maximum_planned{0};
+                if constexpr (ProcessLookahead) {
+                    for (size_t channel = 0; channel < num_channels; ++channel) {
+                        fast_[channel] = lookahead_[channel].processSample(attenuation_buffers[channel][i], weights);
+                        maximum_planned = std::max(maximum_planned, fast_[channel]);
+                    }
+                }
+                const auto low_frequency_weight =
+                    low_frequency_weights.empty() ? FloatType(0) : low_frequency_weights[i];
+                const auto release_step = recovery_.processSample(maximum_planned, low_frequency_weight);
+                FloatType maximum_fast{0};
+                for (size_t channel = 0; channel < num_channels; ++channel) {
+                    const auto planned = ProcessLookahead ? fast_[channel] : FloatType(0);
+                    auto& state = fast_state_[channel];
+                    state = planned >= state ? planned : std::max(planned, state + release_step * (planned - state));
+                    maximum_fast = std::max(maximum_fast, state);
+                }
+
+                const auto common = common_support_.processSample(maximum_fast);
+                const auto minimum_fast = maximum_fast - channel_delta_db_;
+                for (size_t channel = 0; channel < num_channels; ++channel) {
+                    const auto bounded_fast = std::max(fast_state_[channel], minimum_fast);
+                    attenuation_buffers[channel][i] = clean_detail::smoothMaximum(bounded_fast, common);
+                }
+            }
+        }
+
         double sample_rate_{48000.0};
         double maximum_lookahead_ms_{kMaximumLookaheadSeconds * 1000.0};
         FloatType ceiling_db_{FloatType(-1)};
+        FloatType no_demand_limit_{clean_detail::noDemandLimit(ceiling_db_)};
         FloatType lookahead_ms_{FloatType(2)};
         FloatType attack_ms_{FloatType(100)};
         FloatType release_ms_{FloatType(500)};
