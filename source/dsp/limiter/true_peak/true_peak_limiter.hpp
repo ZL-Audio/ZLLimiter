@@ -390,7 +390,21 @@ namespace zldsp::limiter {
             lookahead_envelope_.reset();
             const auto first =
                 (input_history_position_ + kPrimeHistorySamples - input_history_size_) % kPrimeHistorySamples;
-            for (size_t i = 0; i < input_history_size_; ++i) {
+
+            const auto replay_size = std::min(input_history_size_, kDetectorWindowSamples);
+            const auto prefix_size = input_history_size_ - replay_size;
+            if (prefix_size != 0) {
+                const auto first_size = std::min(prefix_size, kPrimeHistorySamples - first);
+                for (size_t channel = 0; channel < input_histories_.size(); ++channel) {
+                    const auto* history = input_histories_[channel].data();
+                    estimator_.updateHistoryOnly(channel, history + first, first_size);
+                    if (first_size < prefix_size) {
+                        estimator_.updateHistoryOnly(channel, history, prefix_size - first_size);
+                    }
+                }
+            }
+
+            for (size_t i = prefix_size; i < input_history_size_; ++i) {
                 const auto position = (first + i) % kPrimeHistorySamples;
                 FloatType reconstructed_peak{0};
                 for (size_t channel = 0; channel < input_histories_.size(); ++channel) {
