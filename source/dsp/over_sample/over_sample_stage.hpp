@@ -35,7 +35,11 @@ namespace zldsp::oversample {
             }
             down_coeff_center_ = down_coeff[down_coeff.size() / 2];
 
-            latency_ = (up_coeff.size() + down_coeff.size() - 2) / 4;
+            latency_ = calculateLatency(up_coeff.size(), down_coeff.size());
+        }
+
+        [[nodiscard]] static constexpr size_t calculateLatency(const size_t up_size, const size_t down_size) {
+            return (up_size + down_size - 2) / 4;
         }
 
         void prepare(const size_t num_channels, const size_t max_num_samples) {

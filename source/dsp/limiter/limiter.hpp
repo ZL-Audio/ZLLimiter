@@ -122,8 +122,7 @@ namespace zldsp::limiter {
             true_peak_limiter_.prepare(sample_rate_, maximum_block_size, maximum_channels,
                                        NumOversamplingStages > 0);
 
-            latency_samples_ =
-                main_delay_samples_ + guardian_delay_base_samples_ + true_peak_limiter_.getLatencySamples();
+            latency_samples_ = getBaseLatencySamples();
             if constexpr (NumOversamplingStages > 0) {
                 latency_samples_ += oversampler_.getLatency();
             }
@@ -247,6 +246,10 @@ namespace zldsp::limiter {
 
         [[nodiscard]] size_t getLatencySamples() const {
             return latency_samples_;
+        }
+
+        [[nodiscard]] size_t getBaseLatencySamples() const {
+            return main_delay_samples_ + guardian_delay_base_samples_ + true_peak_limiter_.getLatencySamples();
         }
 
         [[nodiscard]] Style& getStyle() {

@@ -30,17 +30,10 @@ namespace zldsp::oversample {
             // ensure the latency is integer
             static_assert(NumStage >= 1);
             static_assert(NumStage <= 6);
-            // init the first stage with a large filter
-            stages_.emplace_back(OverSampleStage<FloatType>{
-                halfband_coeff::getCoeffByID<FloatType>(halfband_coeff::k128_05_100),
-                halfband_coeff::getCoeffByID<FloatType>(halfband_coeff::k128_05_100)
-            });
-            // init the remaining stages with a small filter
-            for (size_t i = 1; i < NumStage; ++i) {
-                stages_.emplace_back(OverSampleStage<FloatType>{
-                    halfband_coeff::getCoeffByID<FloatType>(halfband_coeff::k32_22_100),
-                    halfband_coeff::getCoeffByID<FloatType>(halfband_coeff::k32_22_100)
-                });
+            stages_.reserve(NumStage);
+            for (size_t i = 0; i < NumStage; ++i) {
+                const auto coeff = defaultCoefficients(i);
+                stages_.emplace_back(coeff, coeff);
             }
         }
 
@@ -68,6 +61,15 @@ namespace zldsp::oversample {
             for (auto& stage : stages_) {
                 stage.reset();
             }
+        }
+
+        [[nodiscard]] static constexpr size_t getDefaultLatency() {
+            size_t total_latency{0};
+            for (size_t i = 0; i < NumStage; ++i) {
+                const auto size = defaultCoefficients(i).size();
+                total_latency += OverSampleStage<FloatType>::calculateLatency(size, size) >> i;
+            }
+            return total_latency;
         }
 
         [[nodiscard]] size_t getLatency() const {
@@ -134,6 +136,13 @@ namespace zldsp::oversample {
         }
 
     private:
+        static constexpr std::span<const FloatType> defaultCoefficients(const size_t stage) {
+            if (stage == 0) {
+                return halfband_coeff::kCoeff_128_05_100<FloatType>;
+            }
+            return halfband_coeff::kCoeff_32_22_100<FloatType>;
+        }
+
         std::vector<OverSampleStage<FloatType>> stages_;
     };
 }

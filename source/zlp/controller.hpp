@@ -12,9 +12,10 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <span>
-#include <tuple>
+#include <variant>
 #include <vector>
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -106,11 +107,7 @@ namespace zlp {
             to_update_.signal();
         }
 
-        void setOversamplingIndex(const int index) {
-            oversampling_index_parameter_.store(index, std::memory_order_relaxed);
-            to_update_oversampling_.signal();
-            to_update_.signal();
-        }
+        void setOversamplingIndex(int index);
 
         void setLookahead(const float milliseconds) {
             lookahead_ms_.store(milliseconds, std::memory_order_relaxed);
@@ -167,12 +164,15 @@ namespace zlp {
         using Limiter8x = zldsp::limiter::Limiter<float, 3>;
         using Limiter16x = zldsp::limiter::Limiter<float, 4>;
         using Limiter32x = zldsp::limiter::Limiter<float, 5>;
-        using LimiterTuple = std::tuple<Limiter1x, Limiter2x, Limiter4x, Limiter8x, Limiter16x, Limiter32x>;
-        static constexpr size_t kOversamplingModeCount = std::tuple_size_v<LimiterTuple>;
+        using Limiter = std::variant<Limiter1x, Limiter2x, Limiter4x, Limiter8x, Limiter16x, Limiter32x>;
+        static constexpr size_t kOversamplingModeCount = std::variant_size_v<Limiter>;
         static constexpr size_t kMaximumOversampledBlockSize = 512;
+        // prepared under prepare_mutex_ and kept alive until the processing configuration changes.
+        std::array<std::unique_ptr<Limiter>, kOversamplingModeCount> owned_limiters_{};
+        std::array<std::atomic<Limiter*>, kOversamplingModeCount> ready_limiters_{};
+        Limiter* active_limiter_{nullptr};
 
-        LimiterTuple limiters_{};
-        std::array<size_t, kOversamplingModeCount> limiter_latencies_{};
+        size_t minimum_latency_{0};
         std::vector<float*> limiter_chunk_pointers_{};
         zldsp::gain::Gain<float> input_gain_{};
         zldsp::gain::Gain<float> output_gain_{};
@@ -197,7 +197,6 @@ namespace zlp {
         zlchore::thread::Notifier to_update_output_ceiling_{true};
         zlchore::thread::Notifier to_update_output_mode_{true};
         zlchore::thread::Notifier to_update_true_peak_{true};
-        zlchore::thread::Notifier to_update_oversampling_{true};
         zlchore::thread::Notifier to_update_lookahead_{true};
         zlchore::thread::Notifier to_update_attack_{true};
         zlchore::thread::Notifier to_update_release_{true};
@@ -211,7 +210,7 @@ namespace zlp {
         std::atomic<bool> bypass_parameter_{PBypass::kDefaultV};
         std::atomic<bool> delta_parameter_{PDelta::kDefaultV};
         std::atomic<bool> true_peak_enabled_{PTruePeak::kDefaultV};
-        std::atomic<int> oversampling_index_parameter_{POversampling::kDefaultI};
+        std::atomic<size_t> oversampling_index_parameter_{POversampling::kDefaultI};
         std::atomic<float> lookahead_ms_{PLookahead::kDefaultV};
         std::atomic<float> attack_ms_{PAttack::kDefaultV};
         std::atomic<float> release_ms_{PRelease::kDefaultV};
@@ -221,11 +220,12 @@ namespace zlp {
         std::atomic<int> dither_bit_depth_index_{PDitherBitDepth::kDefaultI};
 
         double sample_rate_{48000.0};
+        size_t maximum_block_size_{0};
+        size_t maximum_channels_{0};
         std::atomic<bool> prepared_{false};
         std::mutex prepare_mutex_{};
         bool bypass_enabled_{PBypass::kDefaultV};
         bool delta_enabled_{PDelta::kDefaultV};
-        size_t oversampling_index_{kOversamplingModeCount};
         enum class LatencyPublishState { kIdle, kPublishing, kPending };
         std::atomic<LatencyPublishState> latency_publish_state_{LatencyPublishState::kIdle};
         std::atomic<int> latency_samples_{0};
@@ -236,17 +236,15 @@ namespace zlp {
 
         void signalParameterUpdates();
 
-        void prepareBuffer();
+        void prepareBuffer(Limiter& next_limiter);
 
-        void prepareLimiters(double sample_rate, size_t maximum_block_size, size_t maximum_channels);
-
-        [[nodiscard]] size_t getRequestedOversamplingIndex() const;
-
-        void resetActiveLimiter();
+        Limiter& prepareRequestedLimiterLocked();
 
         void processActiveLimiter(std::span<float*> buffer, size_t num_samples);
 
-        bool updateLatency(size_t oversampling_index);
+        [[nodiscard]] static size_t getLatencySamples(const Limiter& limiter);
+
+        bool updateLatency(const Limiter& limiter);
 
         void publishLatency();
 
