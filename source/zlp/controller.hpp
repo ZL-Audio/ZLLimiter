@@ -57,11 +57,7 @@ namespace zlp {
 
         auto& getMagAnalyzerSender() { return mag_analyzer_sender_; }
 
-        void setAnalyzerEnabled(const bool enabled) {
-            if (analyzer_enabled_.exchange(enabled, std::memory_order_acq_rel) != enabled) {
-                analyzer_generation_.fetch_add(1, std::memory_order_release);
-            }
-        }
+        void setAnalyzerEnabled(bool enabled);
 
         [[nodiscard]] uint64_t getAnalyzerGeneration() const {
             return analyzer_generation_.load(std::memory_order_acquire);
@@ -154,6 +150,7 @@ namespace zlp {
     private:
         juce::AudioProcessor& p_ref_;
         zldsp::analyzer::AnalyzerSenderBase<float, kAnalyzerStreamNum> mag_analyzer_sender_;
+        std::atomic<bool> analyzer_initialized_{false};
         std::atomic<bool> analyzer_enabled_{false};
         std::atomic<uint64_t> analyzer_generation_{0};
         std::atomic<size_t> analyzer_num_channels_{0};
@@ -231,6 +228,8 @@ namespace zlp {
         std::atomic<int> latency_samples_{0};
 
         void prepareProcessing(double sample_rate, size_t maximum_block_size, size_t maximum_channels);
+
+        void prepareAnalyzerLocked();
 
         void resetProcessing();
 

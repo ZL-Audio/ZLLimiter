@@ -23,6 +23,29 @@ namespace zlp {
         cancelPendingUpdate();
     }
 
+    void Controller::setAnalyzerEnabled(const bool enabled) {
+        // keep the first enable under prepare_mutex_ so a concurrent prepare() sees the request.
+        std::unique_lock lock{prepare_mutex_, std::defer_lock};
+        if (enabled && !analyzer_initialized_.load(std::memory_order_acquire)) {
+            lock.lock();
+            if (isPrepared() && !analyzer_initialized_.load(std::memory_order_relaxed)) {
+                prepareAnalyzerLocked();
+            }
+        }
+        if (analyzer_enabled_.exchange(enabled, std::memory_order_acq_rel) != enabled) {
+            analyzer_generation_.fetch_add(1, std::memory_order_release);
+        }
+    }
+
+    void Controller::prepareAnalyzerLocked() {
+        mag_analyzer_sender_.prepare(sample_rate_, maximum_block_size_, {2, 2, 2, 2}, 0.5);
+        for (size_t stream = 0; stream < kAnalyzerStreamNum; ++stream) {
+            mag_analyzer_sender_.setON(stream, true);
+        }
+        // hiding and reopening reuse the FIFOs without waiting for a copy.
+        analyzer_initialized_.store(true, std::memory_order_release);
+    }
+
     void Controller::setOversamplingIndex(const int index) {
         const auto slot = static_cast<size_t>(std::clamp(index, 0, static_cast<int>(kOversamplingModeCount - 1)));
         oversampling_index_parameter_.store(slot, std::memory_order::seq_cst);
@@ -141,9 +164,9 @@ namespace zlp {
         gained_delay_needs_warmup_ = false;
         gained_delay_fill_remaining_ = 0;
         analyzer_num_channels_.store(maximum_channels, std::memory_order_release);
-        mag_analyzer_sender_.prepare(sample_rate, maximum_block_size, {2, 2, 2, 2}, 0.5);
-        for (size_t stream = 0; stream < kAnalyzerStreamNum; ++stream) {
-            mag_analyzer_sender_.setON(stream, true);
+        if (analyzer_initialized_.load(std::memory_order_relaxed)
+            || analyzer_enabled_.load(std::memory_order_acquire)) {
+            prepareAnalyzerLocked();
         }
         analyzer_generation_.fetch_add(1, std::memory_order_release);
 
