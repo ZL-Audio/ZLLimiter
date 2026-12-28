@@ -63,7 +63,6 @@ namespace zlpanel {
         std::atomic<double> next_stamp_{kUnsetHistoryTimeStamp};
         std::atomic<double> actual_refresh_rate_{1.0};
 
-
         void run() override;
 
         void mouseDown(const juce::MouseEvent& event) override;

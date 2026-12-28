@@ -44,5 +44,7 @@ namespace zlpanel {
 
         zlgui::slider::CompactLinearSlider<false, false, false> input_slider_;
         zlgui::attachment::SliderAttachment<true> input_attach_;
+
+        void lookAndFeelChanged() override;
     };
 }

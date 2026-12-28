@@ -61,5 +61,7 @@ namespace zlpanel {
         zlgui::attachment::ButtonAttachment<true> bypass_attachment_;
 
         DitherSettingLabel dither_setting_label_;
+
+        void lookAndFeelChanged() override;
     };
 }

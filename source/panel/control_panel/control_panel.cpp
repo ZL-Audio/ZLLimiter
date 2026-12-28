@@ -75,15 +75,24 @@ namespace zlpanel {
     }
 
     void ControlPanel::lookAndFeelChanged() {
-        const auto compact = base_.gui.getValueStyle() == zlgui::ValueStyle::kCompact;
+        using Kilo = zlgui::ValueToText::KiloMode;
+        auto& [lookahead, recovery, attack, release, delta] = sliders_;
+
+        if (base_.gui.getValueStyle() == zlgui::ValueStyle::kNormal) {
+            lookahead.setValueToText({Kilo::kNone, {2, 2, 0, 0, 0, 0}});
+            recovery.setValueToText({Kilo::kNone, {2, 2, 1, 0, 0, 0}});
+            attack.setValueToText({Kilo::k10K, {2, 2, 1, 0, 0, 0}});
+            release.setValueToText({Kilo::k10K, {2, 2, 1, 0, 0, 0}});
+            delta.setValueToText({Kilo::kNone, {2, 2, 0, 0, 0, 0}});
+        } else {
+            lookahead.setValueToText({Kilo::kNone, {1, 1, 0, 0, 0, 0}});
+            recovery.setValueToText({Kilo::kNone, {1, 1, 0, 0, 0, 0}});
+            attack.setValueToText({Kilo::k10K, {1, 1, 0, 0, 0, 0}});
+            release.setValueToText({Kilo::k10K, {1, 1, 0, 0, 0, 0}});
+            delta.setValueToText({Kilo::kNone, {1, 1, 0, 0, 0, 0}});
+        }
+
         for (auto& slider : sliders_) {
-            if (!compact) {
-                slider.setValueToText(zlgui::ValueToText{zlgui::ValueToText::KiloMode::k10K, {2, 2, 1, 0, 1, 0}});
-            } else if (&slider == &sliders_.back()) {
-                slider.setValueToText(zlgui::ValueToText{zlgui::ValueToText::KiloMode::k10K, {1, 1, 0, 0, 1, 0}});
-            } else {
-                slider.setValueToText(zlgui::ValueToText{zlgui::ValueToText::KiloMode::k10K, {2, 1, 0, 0, 1, 0}});
-            }
             slider.visibilityChanged();
         }
     }

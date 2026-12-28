@@ -61,4 +61,14 @@ namespace zlpanel {
     void GainFooterPanel::repaintCallBackSlow() {
         updater_.updateComponents();
     }
+
+    void GainFooterPanel::lookAndFeelChanged() {
+        using Kilo = zlgui::ValueToText::KiloMode;
+        if (base_.gui.getValueStyle() == zlgui::ValueStyle::kNormal) {
+            input_slider_.setValueToText({Kilo::kNone, {2, 2, 0, 0, 0, 0}});
+        } else {
+            input_slider_.setValueToText({Kilo::kNone, {1, 1, 0, 0, 0, 0}});
+        }
+        input_slider_.visibilityChanged();
+    }
 }

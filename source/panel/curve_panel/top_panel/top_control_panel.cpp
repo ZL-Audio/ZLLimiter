@@ -108,4 +108,14 @@ namespace zlpanel {
         dither_setting_label_.repaintCallBackSlow();
         updater_.updateComponents();
     }
+
+    void TopControlPanel::lookAndFeelChanged() {
+        using Kilo = zlgui::ValueToText::KiloMode;
+        if (base_.gui.getValueStyle() == zlgui::ValueStyle::kNormal) {
+            ceiling_slider_.setValueToText({Kilo::kNone, {2, 2, 0, 0, 0, 0}});
+        } else {
+            ceiling_slider_.setValueToText({Kilo::kNone, {1, 1, 0, 0, 0, 0}});
+        }
+        ceiling_slider_.visibilityChanged();
+    }
 }
