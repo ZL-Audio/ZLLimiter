@@ -7,8 +7,8 @@
 //
 // You should have received a copy of the GNU Affero General Public License along with ZLLimiter. If not, see <https://www.gnu.org/licenses/>.
 
-
 #include "gain_footer_panel.hpp"
+#include "../../helper/value_format.hpp"
 
 #include "../../helper/panel_constants.hpp"
 #include "../../helper/paint_left_shadow.hpp"
@@ -28,10 +28,10 @@ namespace zlpanel {
         link_box_.getLAF().setItemAlignment(box_alignment);
         addAndMakeVisible(link_box_);
         input_slider_.setComponentID(zlp::PInputGain::kID);
-        input_slider_.setValueToText(zlgui::ValueToText{zlgui::ValueToText::KiloMode::k10K, {2, 2, 1, 0, 1, 0}});
         input_slider_.getSlider().setDraggingEnabled(false);
         addAndMakeVisible(input_slider_);
         updater_.updateComponents();
+        lookAndFeelChanged();
     }
 
     void GainFooterPanel::paint(juce::Graphics& g) {
@@ -44,6 +44,10 @@ namespace zlpanel {
         const auto button_height = getButtonSize(font_size);
         const auto padding = getPaddingSize(font_size);
         return 2 * button_height + padding;
+    }
+
+    void GainFooterPanel::lookAndFeelChanged() {
+        value_format::kInputGain.applyTo(input_slider_, base_.gui.getValueStyle());
     }
 
     void GainFooterPanel::resized() {
@@ -60,15 +64,5 @@ namespace zlpanel {
 
     void GainFooterPanel::repaintCallBackSlow() {
         updater_.updateComponents();
-    }
-
-    void GainFooterPanel::lookAndFeelChanged() {
-        using Kilo = zlgui::ValueToText::KiloMode;
-        if (base_.gui.getValueStyle() == zlgui::ValueStyle::kNormal) {
-            input_slider_.setValueToText({Kilo::kNone, {2, 2, 0, 0, 0, 0}});
-        } else {
-            input_slider_.setValueToText({Kilo::kNone, {1, 1, 0, 0, 0, 0}});
-        }
-        input_slider_.visibilityChanged();
     }
 }

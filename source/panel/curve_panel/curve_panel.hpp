@@ -40,6 +40,13 @@ namespace zlpanel {
 
         void repaintCallBackSlow();
 
+        /**
+         * @return the meter panel shared by the visual display and accessible controls
+         */
+        ValueDisplayPanel& getValueDisplayPanel() {
+            return value_panel_.getDisplayPanel();
+        }
+
     private:
         PluginProcessor& p_ref_;
         zlgui::UIState& base_;

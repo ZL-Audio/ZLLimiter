@@ -39,6 +39,13 @@ namespace zlpanel {
             return control_panel_;
         }
 
+        /**
+         * @return the meter panel shared by the visual display and accessible controls
+         */
+        ValueDisplayPanel& getValueDisplayPanel() {
+            return curve_panel_.getValueDisplayPanel();
+        }
+
     private:
         zlgui::UIState& base_;
         multilingual::TooltipHelper tooltip_helper_;

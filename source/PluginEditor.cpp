@@ -9,6 +9,7 @@
 
 #include "PluginEditor.hpp"
 #include "gui/resize_corner/resize_corner.hpp"
+#include "panel/helper/panel_constants.hpp"
 
 PluginEditor::PluginEditor(PluginProcessor& p) :
     AudioProcessorEditor(&p),
@@ -18,7 +19,12 @@ PluginEditor::PluginEditor(PluginProcessor& p) :
            zlstate::getStateParameterLayout()),
     property_(state_),
     base_(state_),
-    main_panel_(p, base_) {
+    main_panel_(p, base_)
+#if defined(ZL_ACCESSIBILITY) && ZL_ACCESSIBILITY
+    , accessible_overlay_host_(base_.gui, zlpanel::getTopPanelHeight),
+    accessible_layer_(p, accessible_overlay_host_, main_panel_.getValueDisplayPanel())
+#endif
+{
     // set font
 #if defined(JUCE_WINDOWS)
     base_.gui.font_ = juce::Typeface::createSystemTypefaceFor(
@@ -29,8 +35,17 @@ PluginEditor::PluginEditor(PluginProcessor& p) :
 #endif
     juce::LookAndFeel::getDefaultLookAndFeel().setDefaultSansSerifTypeface(base_.gui.font_);
 
-    // add the main panel
+#if defined(ZL_ACCESSIBILITY) && ZL_ACCESSIBILITY
+    // expose each control only once through the accessibility layer
+    addAndMakeVisible(accessible_layer_);
+    main_panel_.setAccessible(false);
+    main_panel_.setWantsKeyboardFocus(false);
+    main_panel_.setFocusContainerType(FocusContainerType::keyboardFocusContainer);
     addAndMakeVisible(main_panel_);
+    addAndMakeVisible(accessible_overlay_host_);
+#else
+    addAndMakeVisible(main_panel_);
+#endif
     main_panel_.addMouseListener(this, true);
 
     // set size & size listener
@@ -42,6 +57,9 @@ PluginEditor::PluginEditor(PluginProcessor& p) :
 
     this->resizableCorner = std::make_unique<zlgui::ResizeCorner>(base_.gui, this, getConstrainer(),
                                                                   zlgui::ResizeCorner::kScaleWithWidth, 0.025f);
+#if defined(ZL_ACCESSIBILITY) && ZL_ACCESSIBILITY
+    this->resizableCorner->setAccessible(false);
+#endif
     addChildComponent(this->resizableCorner.get());
     this->resizableCorner->setAlwaysOnTop(true);
     this->resizableCorner->resized();
@@ -58,10 +76,19 @@ PluginEditor::PluginEditor(PluginProcessor& p) :
 }
 
 PluginEditor::~PluginEditor() {
+#if defined(ZL_ACCESSIBILITY) && ZL_ACCESSIBILITY
+    if (host_focus_wrapper_ != nullptr) {
+        host_focus_wrapper_->removeKeyListener(this);
+        host_focus_wrapper_ = nullptr;
+    }
+#endif
     main_panel_.removeMouseListener(this);
     base_.getPanelValueTree().removeListener(this);
     flushPendingPropertySave();
     vblank_.reset();
+#if defined(ZL_ACCESSIBILITY) && ZL_ACCESSIBILITY
+    stopTimer(kAccessibilitySyncTimer);
+#endif
     stopTimer(kVisibilityTimer);
     p_ref_.getController().setAnalyzerEnabled(false);
 }
@@ -72,6 +99,10 @@ void PluginEditor::paint(juce::Graphics& g) {
 
 void PluginEditor::resized() {
     main_panel_.setBounds(getLocalBounds());
+#if defined(ZL_ACCESSIBILITY) && ZL_ACCESSIBILITY
+    accessible_layer_.setBounds(getLocalBounds());
+    accessible_overlay_host_.setBounds(getLocalBounds());
+#endif
     if (!base_.getWindowSizeFix()) {
         const auto width = getWidth();
         const auto height = getHeight();
@@ -91,12 +122,67 @@ void PluginEditor::visibilityChanged() {
 }
 
 void PluginEditor::parentHierarchyChanged() {
+#if defined(ZL_ACCESSIBILITY) && ZL_ACCESSIBILITY
+    updateHostFocusWrapper();
+#endif
     updateIsShowing();
 }
 
 void PluginEditor::minimisationStateChanged(bool) {
     updateIsShowing();
 }
+
+#if defined(ZL_ACCESSIBILITY) && ZL_ACCESSIBILITY
+std::unique_ptr<juce::AccessibilityHandler> PluginEditor::createAccessibilityHandler() {
+    if (getParentComponent() == nullptr || isFocusContainer()) {
+        return juce::AudioProcessorEditor::createAccessibilityHandler();
+    }
+    return createIgnoredAccessibilityHandler(*this);
+}
+
+bool PluginEditor::keyPressed(const juce::KeyPress& key) {
+    return handleEntryTabKey(key);
+}
+
+bool PluginEditor::keyPressed(const juce::KeyPress& key, juce::Component*) {
+    return handleEntryTabKey(key);
+}
+
+bool PluginEditor::handleEntryTabKey(const juce::KeyPress& key) {
+    if (!key.isKeyCode(juce::KeyPress::tabKey)
+        || key.getModifiers().isCommandDown()
+        || key.getModifiers().isCtrlDown()
+        || key.getModifiers().isAltDown()) {
+        return false;
+    }
+    const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    if (focused != nullptr
+        && focused != this
+        && focused != host_focus_wrapper_.getComponent()
+        && focused != &main_panel_
+        && !main_panel_.isParentOf(focused)) {
+        return false;
+    }
+    return accessible_layer_.focusBoundaryControl(!key.getModifiers().isShiftDown());
+}
+
+void PluginEditor::updateHostFocusWrapper() {
+    auto* top = getTopLevelComponent();
+    if (top == this) {
+        top = nullptr;
+    }
+    if (host_focus_wrapper_.getComponent() == top) {
+        return;
+    }
+    if (host_focus_wrapper_ != nullptr) {
+        host_focus_wrapper_->removeKeyListener(this);
+    }
+    host_focus_wrapper_ = top;
+    if (host_focus_wrapper_ != nullptr) {
+        host_focus_wrapper_->addKeyListener(this);
+    }
+}
+#endif
 
 void PluginEditor::valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier& property) {
     if (base_.isPanelIdentifier(zlgui::kUISettingChanged, property)) {
@@ -115,6 +201,10 @@ void PluginEditor::timerCallback(const int timer_id) {
         updateIsShowing();
     } else if (timer_id == kPropertySaveTimer) {
         flushPendingPropertySave();
+#if defined(ZL_ACCESSIBILITY) && ZL_ACCESSIBILITY
+    } else if (timer_id == kAccessibilitySyncTimer) {
+        accessible_layer_.syncFromState();
+#endif
     }
 }
 
@@ -138,7 +228,14 @@ void PluginEditor::updateIsShowing() {
                 &main_panel_, [this](const double x) {
                     main_panel_.repaintCallBack(x);
                 });
+#if defined(ZL_ACCESSIBILITY) && ZL_ACCESSIBILITY
+            accessible_layer_.syncFromState();
+            startTimer(kAccessibilitySyncTimer, kAccessibilitySyncIntervalMS);
+#endif
         } else {
+#if defined(ZL_ACCESSIBILITY) && ZL_ACCESSIBILITY
+            stopTimer(kAccessibilitySyncTimer);
+#endif
             vblank_.reset();
         }
     }

@@ -29,6 +29,17 @@
 #include "../../mag_db_range.hpp"
 
 namespace zlpanel {
+    /**
+     * published measurements for display and speech, with NaN for unavailable values
+     * @note peak uses dBTP, loudness uses LUFS and loudness range uses LU
+     */
+    struct MeterSnapshot {
+        float true_peak, correlation, average_correlation;
+        float momentary, max_momentary, short_term, max_short_term;
+        float loudness_range, integrated;
+        bool is_lra_provisional;
+    };
+
     class ValueDisplayPanel final : public juce::Component {
     public:
         explicit ValueDisplayPanel(PluginProcessor& p, zlgui::UIState& base,
@@ -46,6 +57,33 @@ namespace zlpanel {
         void resized() override;
 
         void repaintCallBackSlow(const std::array<bool, 6>& value_on, bool to_repaint);
+
+        /**
+         * @return the latest published values, including readings hidden in the numeric display
+         * @note fields are read independently and can come from adjacent analyzer updates
+         */
+        [[nodiscard]] MeterSnapshot getMeterSnapshot() const;
+
+        /**
+         * @param value a finite meter reading
+         * @return the display text without units, at the precision used for speech
+         */
+        static std::string formatValue(float value);
+
+        /**
+         * ask the analyzer to clear the held maximum true peak
+         */
+        void requestPeakReset() { peak_reset_requested_.signal(); }
+
+        /**
+         * ask the analyzer to reset both instantaneous and average correlation
+         */
+        void requestCorrelationReset() { correlation_reset_requested_.signal(); }
+
+        /**
+         * ask the analyzer to clear all loudness readings, maxima and histogram history
+         */
+        void requestLoudnessReset() { loudness_reset_requested_.signal(); }
 
     private:
         enum ValueIdx : size_t {
@@ -92,9 +130,10 @@ namespace zlpanel {
 
         void resetLoudness();
 
+        /**
+         * apply pending reset requests on the analyzer thread
+         */
         void checkResetRequests();
-
-        static std::string formatValue(float value);
 
         class ValueLabel final : public juce::Component,
                                  public juce::SettableTooltipClient {

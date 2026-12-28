@@ -28,6 +28,10 @@ namespace zlpanel {
             ValueLabel(loudness_reset_requested_,
                        tooltip_helper.getToolTipText(multilingual::kValueLUFSI))
         } {
+        // The editor can be queried before the analyzer has been prepared.
+        for (auto& value : values_) {
+            value.store(kUnavailable, std::memory_order::relaxed);
+        }
         for (auto& label : value_labels_) {
             addAndMakeVisible(label);
         }
@@ -75,6 +79,7 @@ namespace zlpanel {
         for (const auto index : {kMomentary, kShortTerm, kLoudnessRange, kIntegrated, kMaxMomentary, kMaxShortTerm}) {
             values_[index].store(kUnavailable, std::memory_order::relaxed);
         }
+        is_lra_provisional_.store(true, std::memory_order::relaxed);
         histogram_.fill(0.0);
         histogram_max_ = 0.0;
         histogram_dirty_ = true;
@@ -227,6 +232,21 @@ namespace zlpanel {
         histogram_dirty_ = false;
     }
 
+    MeterSnapshot ValueDisplayPanel::getMeterSnapshot() const {
+        const auto read = [this](const ValueIdx index) {
+            return values_[index].load(std::memory_order::relaxed);
+        };
+        const auto level = [&read](const ValueIdx index) {
+            const auto v = read(index);
+            return v > -220.f ? v : kUnavailable;
+        };
+        return {
+            level(kTruePeak), read(kCorrelation), read(kAverageCorrelation),
+            level(kMomentary), read(kMaxMomentary), level(kShortTerm), level(kMaxShortTerm),
+            read(kLoudnessRange), level(kIntegrated), is_lra_provisional_.load(std::memory_order::relaxed)
+        };
+    }
+
     void ValueDisplayPanel::paint(juce::Graphics& g) {
         histogram_path_.pull();
         if (histogram_on_) {
@@ -239,81 +259,41 @@ namespace zlpanel {
         g.setFont(base_.gui.getFontSize() * 1.5f);
         g.setColour(base_.gui.getTextColour());
 
-        if (value_on_[0]) {
+        const auto snapshot = getMeterSnapshot();
+        const auto draw = [&g](const float v, const juce::Rectangle<float> area, const bool provisional = false) {
+            auto text = std::isfinite(v) ? formatValue(v) : "--";
+            if (provisional && std::isfinite(v)) {
+                text = "(" + text + ")";
+            }
+            g.drawText(text, area, juce::Justification::centred, false);
+        };
+        const auto next_row = [&bound, height]() {
             bound.removeFromTop(height);
-            const auto v = values_[kTruePeak].load(std::memory_order::relaxed);
-            g.drawText(std::isfinite(v) && v > -220.f ? formatValue(v) : "--",
-                       bound.removeFromTop(height),
-                       juce::Justification::centred, false);
+            return bound.removeFromTop(height);
+        };
+        const auto draw_pair = [&](const float current, const float summary) {
+            auto row = next_row();
+            draw(current, row.removeFromLeft(row.getWidth() * .5f));
+            draw(summary, row);
+        };
+
+        if (value_on_[0]) {
+            draw(snapshot.true_peak, next_row());
         }
         if (value_on_[1]) {
-            bound.removeFromTop(height);
-            auto t_bound = bound.removeFromTop(height);
-            {
-                const auto v = values_[kCorrelation].load(std::memory_order::relaxed);
-                g.drawText(std::isfinite(v) ? formatValue(v) : "--",
-                           t_bound.removeFromLeft(bound.getWidth() * .5f),
-                           juce::Justification::centred, false);
-            }
-            {
-                const auto v = values_[kAverageCorrelation].load(std::memory_order::relaxed);
-                g.drawText(std::isfinite(v) ? formatValue(v) : "--",
-                           t_bound,
-                           juce::Justification::centred, false);
-            }
+            draw_pair(snapshot.correlation, snapshot.average_correlation);
         }
         if (value_on_[2]) {
-            bound.removeFromTop(height);
-            auto t_bound = bound.removeFromTop(height);
-            {
-                const auto v = values_[kMomentary].load(std::memory_order::relaxed);
-                g.drawText(std::isfinite(v) && v > -220.f ? formatValue(v) : "--",
-                           t_bound.removeFromLeft(bound.getWidth() * .5f),
-                           juce::Justification::centred, false);
-            }
-            {
-                const auto v = values_[kMaxMomentary].load(std::memory_order::relaxed);
-                g.drawText(std::isfinite(v) ? formatValue(v) : "--",
-                           t_bound,
-                           juce::Justification::centred, false);
-            }
+            draw_pair(snapshot.momentary, snapshot.max_momentary);
         }
         if (value_on_[3]) {
-            bound.removeFromTop(height);
-            auto t_bound = bound.removeFromTop(height);
-            {
-                const auto v = values_[kShortTerm].load(std::memory_order::relaxed);
-                g.drawText(std::isfinite(v) && v > -220.f ? formatValue(v) : "--",
-                           t_bound.removeFromLeft(bound.getWidth() * .5f),
-                           juce::Justification::centred, false);
-            }
-            {
-                const auto v = values_[kMaxShortTerm].load(std::memory_order::relaxed);
-                g.drawText(std::isfinite(v) && v > -220.f ? formatValue(v) : "--",
-                           t_bound,
-                           juce::Justification::centred, false);
-            }
+            draw_pair(snapshot.short_term, snapshot.max_short_term);
         }
         if (value_on_[4]) {
-            bound.removeFromTop(height);
-            const auto v = values_[kLoudnessRange].load(std::memory_order::relaxed);
-            const auto is_lra_provisional = is_lra_provisional_.load(std::memory_order::relaxed);
-            if (std::isfinite(v)) {
-                g.drawText(is_lra_provisional ? "(" + formatValue(v) + ")" : formatValue(v),
-                           bound.removeFromTop(height),
-                           juce::Justification::centred, false);
-            } else {
-                g.drawText("--",
-                           bound.removeFromTop(height),
-                           juce::Justification::centred, false);
-            }
+            draw(snapshot.loudness_range, next_row(), snapshot.is_lra_provisional);
         }
         if (value_on_[5]) {
-            bound.removeFromTop(height);
-            const auto v = values_[kIntegrated].load(std::memory_order::relaxed);
-            g.drawText(std::isfinite(v) ? formatValue(v) : "--",
-                       bound.removeFromTop(height),
-                       juce::Justification::centred, false);
+            draw(snapshot.integrated, next_row());
         }
     }
 

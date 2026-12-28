@@ -48,6 +48,12 @@ if (NOT DEFINED ZL_JUCE_COPY_PLUGIN)
     set(ZL_JUCE_COPY_PLUGIN TRUE)
 endif ()
 
+option(ZL_ACCESSIBILITY "Enable keyboard and screen reader support" OFF)
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(ZL_ACCESSIBILITY OFF)
+endif ()
+message(STATUS "Accessibility support is ${ZL_ACCESSIBILITY}")
+
 if (DEFINED ZL_JUCE_FORMATS)
     set(FORMATS "${ZL_JUCE_FORMATS}")
 else ()
@@ -115,6 +121,7 @@ juce_add_plugin("${PROJECT_NAME}"
         IS_SYNTH FALSE
         NEEDS_MIDI_INPUT FALSE
         NEEDS_MIDI_OUTPUT FALSE
+        EDITOR_WANTS_KEYBOARD_FOCUS ${ZL_ACCESSIBILITY}
 
         AU_MAIN_TYPE kAudioUnitType_Effect
         VST3_CATEGORIES Dynamics
@@ -157,6 +164,9 @@ include(SharedCodeDefaults)
 # If you want to appease the CMake gods and avoid globs, manually add files like so:
 # set(SourceFiles Source/PluginEditor.h Source/PluginProcessor.h Source/PluginEditor.cpp Source/PluginProcessor.cpp)
 file(GLOB_RECURSE SourceFiles CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/source/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/source/*.hpp")
+if (NOT ZL_ACCESSIBILITY)
+    list(FILTER SourceFiles EXCLUDE REGEX "/source/accessibility/")
+endif ()
 target_sources(SharedCode INTERFACE ${SourceFiles})
 
 # Adds a BinaryData target for embedding assets into the binary
@@ -169,6 +179,7 @@ include(XcodePrettify)
 target_compile_definitions(SharedCode
         INTERFACE
         ZL_ENABLE_FILTER_SCALED_PASS=0
+        ZL_ACCESSIBILITY=$<BOOL:${ZL_ACCESSIBILITY}>
 
         # JUCE_WEB_BROWSER and JUCE_USE_CURL off by default
         JUCE_WEB_BROWSER=0  # If you set this to 1, add `NEEDS_WEB_BROWSER TRUE` to the `juce_add_plugin` call

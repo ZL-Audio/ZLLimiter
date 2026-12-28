@@ -8,6 +8,7 @@
 // You should have received a copy of the GNU Affero General Public License along with ZLLimiter. If not, see <https://www.gnu.org/licenses/>.
 
 #include "control_panel.hpp"
+#include "../helper/value_format.hpp"
 
 #include "../helper/panel_constants.hpp"
 
@@ -74,29 +75,6 @@ namespace zlpanel {
         repaintCallBackSlow();
     }
 
-    void ControlPanel::lookAndFeelChanged() {
-        using Kilo = zlgui::ValueToText::KiloMode;
-        auto& [lookahead, recovery, attack, release, delta] = sliders_;
-
-        if (base_.gui.getValueStyle() == zlgui::ValueStyle::kNormal) {
-            lookahead.setValueToText({Kilo::kNone, {2, 2, 0, 0, 0, 0}});
-            recovery.setValueToText({Kilo::kNone, {2, 2, 1, 0, 0, 0}});
-            attack.setValueToText({Kilo::k10K, {2, 2, 1, 0, 0, 0}});
-            release.setValueToText({Kilo::k10K, {2, 2, 1, 0, 0, 0}});
-            delta.setValueToText({Kilo::kNone, {2, 2, 0, 0, 0, 0}});
-        } else {
-            lookahead.setValueToText({Kilo::kNone, {1, 1, 0, 0, 0, 0}});
-            recovery.setValueToText({Kilo::kNone, {1, 1, 0, 0, 0, 0}});
-            attack.setValueToText({Kilo::k10K, {1, 1, 0, 0, 0, 0}});
-            release.setValueToText({Kilo::k10K, {1, 1, 0, 0, 0, 0}});
-            delta.setValueToText({Kilo::kNone, {1, 1, 0, 0, 0, 0}});
-        }
-
-        for (auto& slider : sliders_) {
-            slider.visibilityChanged();
-        }
-    }
-
     int ControlPanel::getIdealWidth() const {
         const auto font_size = base_.gui.getFontSize();
         const auto padding = getPaddingSize(font_size);
@@ -107,6 +85,16 @@ namespace zlpanel {
 
     int ControlPanel::getIdealHeight() const {
         return getControlPanelHeight(base_.gui.getFontSize());
+    }
+
+    void ControlPanel::lookAndFeelChanged() {
+        auto& [lookahead, recovery, attack, release, delta] = sliders_;
+        const auto style = base_.gui.getValueStyle();
+        value_format::kLookahead.applyTo(lookahead, style);
+        value_format::kRecovery.applyTo(recovery, style);
+        value_format::kAttack.applyTo(attack, style);
+        value_format::kRelease.applyTo(release, style);
+        value_format::kStereoDelta.applyTo(delta, style);
     }
 
     void ControlPanel::resized() {

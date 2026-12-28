@@ -8,6 +8,7 @@
 // You should have received a copy of the GNU Affero General Public License along with ZLLimiter. If not, see <https://www.gnu.org/licenses/>.
 
 #include "top_control_panel.hpp"
+#include "../../helper/value_format.hpp"
 #include "BinaryData.h"
 
 namespace zlpanel {
@@ -49,7 +50,6 @@ namespace zlpanel {
             addAndMakeVisible(slider);
         }
         ceiling_slider_.setComponentID(zlp::POutputCeiling::kID);
-        ceiling_slider_.setValueToText(zlgui::ValueToText{zlgui::ValueToText::KiloMode::k10K, {2, 2, 1, 0, 1, 0}});
 
         oversample_box_.getLAF().setAlignment(zlgui::combobox::Alignment::kRight);
         oversample_box_.setScrollEnabled(true);
@@ -67,6 +67,11 @@ namespace zlpanel {
         addAndMakeVisible(dither_setting_label_);
 
         updater_.updateComponents();
+        lookAndFeelChanged();
+    }
+
+    void TopControlPanel::lookAndFeelChanged() {
+        value_format::kOutputCeiling.applyTo(ceiling_slider_, base_.gui.getValueStyle());
     }
 
     void TopControlPanel::resized() {
@@ -107,15 +112,5 @@ namespace zlpanel {
     void TopControlPanel::repaintCallBackSlow() {
         dither_setting_label_.repaintCallBackSlow();
         updater_.updateComponents();
-    }
-
-    void TopControlPanel::lookAndFeelChanged() {
-        using Kilo = zlgui::ValueToText::KiloMode;
-        if (base_.gui.getValueStyle() == zlgui::ValueStyle::kNormal) {
-            ceiling_slider_.setValueToText({Kilo::kNone, {2, 2, 0, 0, 0, 0}});
-        } else {
-            ceiling_slider_.setValueToText({Kilo::kNone, {1, 1, 0, 0, 0, 0}});
-        }
-        ceiling_slider_.visibilityChanged();
     }
 }
