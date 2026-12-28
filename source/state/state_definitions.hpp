@@ -9,103 +9,32 @@
 
 #pragma once
 
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <utility>
+
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "../juce_helper/parameter.hpp"
+
 namespace zlstate {
-    inline static constexpr int kVersionHint = 1;
+    using zljuce::ChoiceParameters;
+    using zljuce::FloatParameters;
+    using zljuce::kVersionHint;
 
     inline static constexpr size_t kBandNUM = 8;
 
-    // float
+    // non-automatable parameters
     template <class T>
-    class FloatParameters {
-    public:
-        static std::unique_ptr<juce::AudioParameterFloat> get(const bool automate = true) {
-            auto attributes = juce::AudioParameterFloatAttributes().withAutomatable(automate).withLabel(T::kName);
-            return std::make_unique<juce::AudioParameterFloat>(juce::ParameterID(T::kID, kVersionHint),
-                                                               T::kName, T::kRange, T::kDefaultV, attributes);
-        }
+    using NABoolParameters = zljuce::BoolParameters<T, false>;
 
-        static std::unique_ptr<juce::AudioParameterFloat> get(const std::string& suffix, const bool automate = true) {
-            auto attributes = juce::AudioParameterFloatAttributes().withAutomatable(automate).withLabel(T::kName);
-            return std::make_unique<juce::AudioParameterFloat>(juce::ParameterID(T::kID + suffix, kVersionHint),
-                                                               T::kName + suffix, T::kRange, T::kDefaultV, attributes);
-        }
-
-        static std::unique_ptr<juce::AudioParameterFloat> get(const std::string& suffix, const bool meta,
-                                                              const bool automate = true) {
-            auto attributes = juce::AudioParameterFloatAttributes().withAutomatable(automate).withLabel(T::kName).
-                withMeta(meta);
-            return std::make_unique<juce::AudioParameterFloat>(juce::ParameterID(T::kID + suffix, kVersionHint),
-                                                               T::kName + suffix, T::kRange, T::kDefaultV, attributes);
-        }
-
-        inline static float convertTo01(const float x) {
-            return T::kRange.convertTo0to1(x);
-        }
-    };
-
-    // bool
     template <class T>
-    class BoolParameters {
-    public:
-        static std::unique_ptr<juce::AudioParameterBool> get(bool automate = true) {
-            auto attributes = juce::AudioParameterBoolAttributes().withAutomatable(automate).withLabel(T::kName);
-            return std::make_unique<juce::AudioParameterBool>(juce::ParameterID(T::kID, kVersionHint),
-                                                              T::kName, T::kDefaultV, attributes);
-        }
+    using NAChoiceParameters = ChoiceParameters<T, false>;
 
-        static std::unique_ptr<juce::AudioParameterBool> get(const std::string& suffix, bool automate = true) {
-            auto attributes = juce::AudioParameterBoolAttributes().withAutomatable(automate).withLabel(T::kName);
-            return std::make_unique<juce::AudioParameterBool>(juce::ParameterID(T::kID + suffix, kVersionHint),
-                                                              T::kName + suffix, T::kDefaultV, attributes);
-        }
-
-        static std::unique_ptr<juce::AudioParameterBool> get(const std::string& suffix, const bool meta,
-                                                             const bool automate = true) {
-            auto attributes = juce::AudioParameterBoolAttributes().withAutomatable(automate).withLabel(T::kName).
-                withMeta(meta);
-            return std::make_unique<juce::AudioParameterBool>(juce::ParameterID(T::kID + suffix, kVersionHint),
-                                                              T::kName + suffix, T::kDefaultV, attributes);
-        }
-
-        inline static float convertTo01(const bool x) {
-            return x ? 1.f : 0.f;
-        }
-    };
-
-    // choice
-    template <class T>
-    class ChoiceParameters {
-    public:
-        static std::unique_ptr<juce::AudioParameterChoice> get(const bool automate = true) {
-            auto attributes = juce::AudioParameterChoiceAttributes().withAutomatable(automate).withLabel(T::kName);
-            return std::make_unique<juce::AudioParameterChoice>(juce::ParameterID(T::kID, kVersionHint),
-                                                                T::kName, T::kChoices, T::kDefaultI, attributes);
-        }
-
-        static std::unique_ptr<juce::AudioParameterChoice> get(const std::string& suffix, const bool automate = true) {
-            auto attributes = juce::AudioParameterChoiceAttributes().withAutomatable(automate).withLabel(T::kName);
-            return std::make_unique<juce::AudioParameterChoice>(juce::ParameterID(T::kID + suffix, kVersionHint),
-                                                                T::kName + suffix, T::kChoices, T::kDefaultI,
-                                                                attributes);
-        }
-
-        static std::unique_ptr<juce::AudioParameterChoice> get(const std::string& suffix, const bool meta,
-                                                               const bool automate = true) {
-            auto attributes = juce::AudioParameterChoiceAttributes().withAutomatable(
-                automate).withLabel(T::kName).withMeta(meta);
-            return std::make_unique<juce::AudioParameterChoice>(juce::ParameterID(T::kID + suffix, kVersionHint),
-                                                                T::kName + suffix, T::kChoices, T::kDefaultI,
-                                                                attributes);
-        }
-
-        inline static float convertTo01(const int x) {
-            return static_cast<float>(x) / static_cast<float>(T::kChoices.size() - 1);
-        }
-    };
-
-    class PAnalyzerMagType : public ChoiceParameters<PAnalyzerMagType> {
+    class PAnalyzerMagType : public NAChoiceParameters<PAnalyzerMagType> {
     public:
         static constexpr auto kID = "analyzer_mag_type";
         static constexpr auto kName = "";
@@ -115,7 +44,7 @@ namespace zlstate {
         static constexpr int kDefaultI = 0;
     };
 
-    class PAnalyzerMoveType : public ChoiceParameters<PAnalyzerMoveType> {
+    class PAnalyzerMoveType : public NAChoiceParameters<PAnalyzerMoveType> {
     public:
         static constexpr auto kID = "analyzer_move_type";
         static constexpr auto kName = "";
@@ -125,7 +54,7 @@ namespace zlstate {
         static constexpr int kDefaultI = 1;
     };
 
-    class PAnalyzerMinDB : public ChoiceParameters<PAnalyzerMinDB> {
+    class PAnalyzerMinDB : public NAChoiceParameters<PAnalyzerMinDB> {
     public:
         static constexpr auto kID = "analyzer_min_db";
         static constexpr auto kName = "";
@@ -140,7 +69,7 @@ namespace zlstate {
         }
     };
 
-    class PAnalyzerTimeLength : public ChoiceParameters<PAnalyzerTimeLength> {
+    class PAnalyzerTimeLength : public NAChoiceParameters<PAnalyzerTimeLength> {
     public:
         static constexpr auto kID = "analyzer_time_length";
         static constexpr auto kName = "";
@@ -151,84 +80,84 @@ namespace zlstate {
         static constexpr int kDefaultI = 1;
     };
 
-    class PPreCurveDisplay : public BoolParameters<PPreCurveDisplay> {
+    class PPreCurveDisplay : public NABoolParameters<PPreCurveDisplay> {
     public:
         static constexpr auto kID = "pre_curve_display";
         static constexpr auto kName = "";
         static constexpr auto kDefaultV = true;
     };
 
-    class PPostCurveDisplay : public BoolParameters<PPostCurveDisplay> {
+    class PPostCurveDisplay : public NABoolParameters<PPostCurveDisplay> {
     public:
         static constexpr auto kID = "post_curve_display";
         static constexpr auto kName = "";
         static constexpr auto kDefaultV = true;
     };
 
-    class PDeltaCurveDisplay : public BoolParameters<PDeltaCurveDisplay> {
+    class PDeltaCurveDisplay : public NABoolParameters<PDeltaCurveDisplay> {
     public:
         static constexpr auto kID = "delta_curve_display";
         static constexpr auto kName = "";
         static constexpr auto kDefaultV = true;
     };
 
-    class PMeterDisplayON : public BoolParameters<PMeterDisplayON> {
+    class PMeterDisplayON : public NABoolParameters<PMeterDisplayON> {
     public:
         static constexpr auto kID = "meter_display_on";
         static constexpr auto kName = "";
         static constexpr auto kDefaultV = true;
     };
 
-    class PValueDisplayON : public BoolParameters<PValueDisplayON> {
+    class PValueDisplayON : public NABoolParameters<PValueDisplayON> {
     public:
         static constexpr auto kID = "value_display_on";
         static constexpr auto kName = "";
         static constexpr auto kDefaultV = true;
     };
 
-    class PValueTruePeakON : public BoolParameters<PValueTruePeakON> {
+    class PValueTruePeakON : public NABoolParameters<PValueTruePeakON> {
     public:
         static constexpr auto kID = "value_true_peak_on";
         static constexpr auto kName = "";
         static constexpr auto kDefaultV = true;
     };
 
-    class PValueLUFSSON : public BoolParameters<PValueLUFSSON> {
+    class PValueLUFSSON : public NABoolParameters<PValueLUFSSON> {
     public:
         static constexpr auto kID = "value_lufs_s_on";
         static constexpr auto kName = "";
         static constexpr auto kDefaultV = true;
     };
 
-    class PValueLUFSION : public BoolParameters<PValueLUFSION> {
+    class PValueLUFSION : public NABoolParameters<PValueLUFSION> {
     public:
         static constexpr auto kID = "value_lufs_i_on";
         static constexpr auto kName = "";
         static constexpr auto kDefaultV = true;
     };
 
-    class PValueLRAON : public BoolParameters<PValueLRAON> {
+    class PValueLRAON : public NABoolParameters<PValueLRAON> {
     public:
         static constexpr auto kID = "value_lra_on";
         static constexpr auto kName = "";
         static constexpr auto kDefaultV = true;
     };
 
-    class PValueLUFSMON : public BoolParameters<PValueLUFSMON> {
+    class PValueLUFSMON : public NABoolParameters<PValueLUFSMON> {
     public:
         static constexpr auto kID = "value_lufs_m_on";
         static constexpr auto kName = "";
         static constexpr auto kDefaultV = true;
     };
 
-    class PValueStereoCorrON : public BoolParameters<PValueStereoCorrON> {
+    class PValueStereoCorrON : public NABoolParameters<PValueStereoCorrON> {
     public:
         static constexpr auto kID = "value_stereo_corr_on";
         static constexpr auto kName = "";
         static constexpr auto kDefaultV = true;
     };
 
-    class PValueHistogramON : public BoolParameters<PValueHistogramON> {
+    class PValueHistogramON : public NABoolParameters<PValueHistogramON> {
     public:
         static constexpr auto kID = "value_histogram_on";
         static constexpr auto kName = "";
@@ -236,17 +165,15 @@ namespace zlstate {
     };
 
     inline juce::AudioProcessorValueTreeState::ParameterLayout getNAParameterLayout() {
-        juce::AudioProcessorValueTreeState::ParameterLayout layout;
-        layout.add(PAnalyzerMagType::get(false), PAnalyzerMoveType::get(false),
-                   PAnalyzerMinDB::get(false), PAnalyzerTimeLength::get(false),
-                   PPreCurveDisplay::get(false), PPostCurveDisplay::get(false), PDeltaCurveDisplay::get(false),
-                   PMeterDisplayON::get(false), PValueDisplayON::get(false),
-                   PValueTruePeakON::get(false), PValueStereoCorrON::get(false), PValueLUFSMON::get(false),
-                   PValueLUFSSON::get(false), PValueLRAON::get(false), PValueLUFSION::get(false),
-                   PValueHistogramON::get(false));
-        return layout;
+        return zljuce::makeGlobalLayout<
+            PAnalyzerMagType, PAnalyzerMoveType, PAnalyzerMinDB, PAnalyzerTimeLength,
+            PPreCurveDisplay, PPostCurveDisplay, PDeltaCurveDisplay,
+            PMeterDisplayON, PValueDisplayON,
+            PValueTruePeakON, PValueStereoCorrON, PValueLUFSMON,
+            PValueLUFSSON, PValueLRAON, PValueLUFSION, PValueHistogramON>();
     }
 
+    // editor preferences
     class PWindowW : public FloatParameters<PWindowW> {
     public:
         static constexpr auto kID = "window_w";
@@ -454,7 +381,9 @@ namespace zlstate {
         static constexpr auto kID = "combobox_alignment";
         static constexpr auto kName = "";
         inline static const auto kChoices = juce::StringArray{"Left", "Center", "Right"};
+
         enum { kLeft, kCenter, kRight };
+
         static constexpr int kDefaultI = kCenter;
     };
 
@@ -523,27 +452,7 @@ namespace zlstate {
         static constexpr int kDefaultI = 5;
     };
 
-    inline void addOneColour(juce::AudioProcessorValueTreeState::ParameterLayout& layout,
-                             const std::string& suffix = "",
-                             const int red = 0, const int green = 0, const int blue = 0,
-                             const bool add_opacity = false, const float opacity = 1.f) {
-        layout.add(std::make_unique<juce::AudioParameterInt>(
-                       juce::ParameterID(suffix + "_r", kVersionHint), "",
-                       0, 255, red),
-                   std::make_unique<juce::AudioParameterInt>(
-                       juce::ParameterID(suffix + "_g", kVersionHint), "",
-                       0, 255, green),
-                   std::make_unique<juce::AudioParameterInt>(
-                       juce::ParameterID(suffix + "_b", kVersionHint), "",
-                       0, 255, blue));
-        if (add_opacity) {
-            layout.add(std::make_unique<juce::AudioParameterFloat>(
-                juce::ParameterID(suffix + "_o", kVersionHint), "",
-                juce::NormalisableRange<float>(0.f, 1.f, .01f), opacity));
-        }
-    }
-
-    static constexpr std::array<std::string_view, 8> kColourNames{
+    inline constexpr std::array<std::string_view, 8> kColourNames{
         "text", "background",
         "shadow", "glow",
         "pre", "post", "reduction", "grid"
@@ -555,7 +464,7 @@ namespace zlstate {
         float opacity;
     };
 
-    static constexpr std::array<ColourDefaultSetting, 8> kColourDefaults{
+    inline constexpr std::array<ColourDefaultSetting, 8> kColourDefaults{
         ColourDefaultSetting{255 - 8, 255 - 9, 255 - 11, true, 1.f},
         ColourDefaultSetting{(255 - 214) / 2, (255 - 223) / 2, (255 - 236) / 2, true, 1.f},
         ColourDefaultSetting{0, 0, 0, true, 1.f},
@@ -566,27 +475,44 @@ namespace zlstate {
         ColourDefaultSetting{255 - 8, 255 - 9, 255 - 11, true, .1f}
     };
 
-    inline juce::AudioProcessorValueTreeState::ParameterLayout getStateParameterLayout() {
-        juce::AudioProcessorValueTreeState::ParameterLayout layout;
-        layout.add(PWindowW::get(), PWindowH::get(), PUIStyle::get(), PValueStyle::get(), PWindowSizeFix::get(),
-                   PFontMode::get(), PFontScale::get(), PStaticFontSize::get(),
-                   PWheelSensitivity::get(), PWheelFineSensitivity::get(), PWheelShiftReverse::get(),
-                   PSliderSensitivity::get(), PSliderFineSensitivity::get(),
-                   PDraggerSensitivity::get(), PDraggerFineSensitivity::get(),
-                   PWheelComboboxSensitivity::get(),
-                   PRotaryStyle::get(),
-                   PSliderDoubleClickFunc::get(),
-                   PTargetRefreshSpeed::get(),
-                   PComboboxAlignment::get(),
-                   PMagCurveThickness::get(), PTooltipLang::get());
+    namespace detail {
+        template <size_t Index>
+        inline void addOneColour(juce::AudioProcessorValueTreeState::ParameterLayout& layout) {
+            using zljuce::globalParameter;
+            constexpr auto defaults = kColourDefaults[Index];
+            const auto id = [](const char* suffix) {
+                return juce::ParameterID(std::string(kColourNames[Index]) + suffix, kVersionHint);
+            };
+            static const juce::AudioParameterInt red{id("_r"), "", 0, 255, defaults.r};
+            static const juce::AudioParameterInt green{id("_g"), "", 0, 255, defaults.g};
+            static const juce::AudioParameterInt blue{id("_b"), "", 0, 255, defaults.b};
+            layout.add(globalParameter(red), globalParameter(green), globalParameter(blue));
 
-        for (size_t i = 0; i < kColourNames.size(); ++i) {
-            const auto name = std::string(kColourNames[i]);
-            const auto& dv = kColourDefaults[i];
-            addOneColour(layout, name, dv.r, dv.g, dv.b, dv.has_opacity, dv.opacity);
+            if constexpr (defaults.has_opacity) {
+                static const juce::AudioParameterFloat opacity{
+                    id("_o"), "", juce::NormalisableRange<float>(0.f, 1.f, .01f), defaults.opacity
+                };
+                layout.add(globalParameter(opacity));
+            }
         }
+    }
 
-        layout.add(PColourMap1Idx::get(), PColourMap2Idx::get());
+    inline juce::AudioProcessorValueTreeState::ParameterLayout getStateParameterLayout() {
+        auto layout = zljuce::makeGlobalLayout<
+            PWindowW, PWindowH, PUIStyle, PValueStyle, PWindowSizeFix,
+            PFontMode, PFontScale, PStaticFontSize,
+            PWheelSensitivity, PWheelFineSensitivity, PWheelShiftReverse,
+            PSliderSensitivity, PSliderFineSensitivity,
+            PDraggerSensitivity, PDraggerFineSensitivity, PWheelComboboxSensitivity,
+            PRotaryStyle, PSliderDoubleClickFunc, PTargetRefreshSpeed,
+            PComboboxAlignment, PMagCurveThickness, PTooltipLang>();
+
+        [&layout]<size_t... Indices>(std::index_sequence<Indices...>) {
+            (detail::addOneColour<Indices>(layout), ...);
+        }(std::make_index_sequence<kColourNames.size()>{});
+
+        layout.add(zljuce::globalParameter<PColourMap1Idx>(),
+                   zljuce::globalParameter<PColourMap2Idx>());
         return layout;
     }
 }
