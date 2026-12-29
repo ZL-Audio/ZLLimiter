@@ -25,11 +25,10 @@ namespace zldsp::oversample {
      */
     template <typename FloatType, size_t NumStage>
     class OverSampler {
+        static_assert(NumStage >= 1 && NumStage <= 5);
+
     public:
         explicit OverSampler() {
-            // ensure the latency is integer
-            static_assert(NumStage >= 1);
-            static_assert(NumStage <= 6);
             stages_.reserve(NumStage);
             for (size_t i = 0; i < NumStage; ++i) {
                 const auto coeff = defaultCoefficients(i);
@@ -38,11 +37,10 @@ namespace zldsp::oversample {
         }
 
         explicit OverSampler(std::array<halfband_coeff::CoeffID, NumStage> coeff_IDs) {
-            for (const auto& coeff_ID : coeff_IDs) {
-                stages_.emplace_back(OverSampleStage<FloatType>{
-                    halfband_coeff::getCoeffByID<FloatType>(coeff_ID),
-                    halfband_coeff::getCoeffByID<FloatType>(coeff_ID)
-                });
+            stages_.reserve(NumStage);
+            for (const auto coeff_ID : coeff_IDs) {
+                const auto coeff = halfband_coeff::getCoeffByID<FloatType>(coeff_ID);
+                stages_.emplace_back(coeff, coeff);
             }
         }
 
