@@ -203,6 +203,13 @@ jobs:
       attestations: write
 
     steps:
+      - name: Checkout changelog
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Download release packages
         uses: actions/download-artifact@v8
         with:
@@ -236,10 +243,27 @@ jobs:
             stage_asset "downloads/macOS-$arch/$PRODUCT_NAME-$VERSION-macOS-$arch.dmg"
           done
 
+      - name: Extract release notes
+        shell: bash
+        env:
+          VERSION: ${{ needs.build_and_test.outputs.version }}
+        run: |
+          python3 - <<'EOF'
+          import os, re
+          from pathlib import Path
+
+          version = os.environ["VERSION"]
+          text = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          pattern = rf"(?ms)^##[ \t]+v?{re.escape(version)}(?:[ \t][^\n]*)?(?:\n|\Z)(.*?)(?=^##[ \t]+|\Z)"
+          match = re.search(pattern, text)
+          notes = match.group(1).strip() if match else ""
+          Path("release_notes.md").write_text(notes + "\n" if notes else "", encoding="utf-8")
+          EOF
+
       - name: Generate Signed Build Provenance Attestations
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: installers/*
 
       - name: Create Release
-        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease installers/*
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --notes-file release_notes.md installers/*
